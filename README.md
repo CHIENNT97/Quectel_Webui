@@ -38,7 +38,14 @@ Cắm cáp USB modem vào máy tính Windows (đã có `adb`), mở **PowerShell
 irm https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install-adb.ps1 | iex
 ```
 
-**Ưu điểm:** Không cần cài Node.js, **không cần modem có mạng hay có `curl`**. Máy tính tự tải bản phát hành mới nhất từ GitHub, xác thực **SHA-256**, đẩy thẳng qua `adb push`, tự sao lưu bản gốc tại `/usrdata/qmanager/www.orig`, giữ nguyên `cgi-bin` và khởi động lại `lighttpd`.
+### Trường hợp 1: Card đã có sẵn QManager
+- Chọn **`[1]`** → Máy tính tự tải bản Release mới nhất từ GitHub, kiểm tra **SHA-256**, đẩy qua `adb push`, giữ nguyên `cgi-bin`, tự sao lưu bản gốc tại `/usrdata/qmanager/www.orig` và khởi động lại `lighttpd` (mất ~5 giây, không cần khởi động lại card).
+
+### Trường hợp 2: Card mới tinh **chưa có web / chưa cài QManager**
+1. Gắn **SIM có mạng** vào card (để card tải được Entware, `lighttpd`, `jq`, `qmanager_atd`), cắm USB và đảm bảo `adb devices` đã nhận card *(nếu card gốc nhà sản xuất chưa bật ADB thì bật qua cổng AT COM trước)*.
+2. Chạy đúng 1 lệnh PowerShell ở trên → chọn **`[2] Cai nen tang QManager goc`** *(hoặc chọn `[1]`, script cũng sẽ tự phát hiện card trắng và hỏi cài QManager trước)*.
+3. Đợi QManager cài xong và card tự khởi động lại (~1–2 phút), mở `https://192.168.225.1/` tạo mật khẩu lần đầu (hoặc chạy ngay bước 4).
+4. Chạy lại đúng lệnh PowerShell ở trên → chọn **`[1]`** để nạp giao diện siêu nhẹ **Quectel WebUI V2** (~5 giây là xong!).
 
 ---
 

@@ -7,13 +7,14 @@
 #
 # Local usage with flags:
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action install
+#   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action backend
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action restore
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action status
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Version v2.0.0
 # ==============================================================================
 
 param(
-    [ValidateSet("", "install", "restore", "status")]
+    [ValidateSet("", "install", "backend", "restore", "status")]
     [string]$Action = $(if ($env:WEBUI_ACTION) { $env:WEBUI_ACTION } else { "" }),
     [string]$Version = $env:WEBUI_VERSION,
     [string]$Repo = $(if ($env:WEBUI_REPO) { $env:WEBUI_REPO } else { "CHIENNT97/Quectel_Webui" })
@@ -21,6 +22,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$QMANAGER_INSTALLER_URL = "https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/qmanager-installer.sh"
 
 function Write-Info($msg) { Write-Host "  *  $msg" -ForegroundColor Green }
 function Write-Warn($msg) { Write-Host "  !  $msg" -ForegroundColor Yellow }
@@ -45,7 +48,7 @@ function Assert-AdbDevice {
     $ErrorActionPreference = $prev
     $connected = @($raw | Where-Object { $_ -match "\tdevice$" })
     if ($connected.Count -eq 0) {
-        throw "Khong tim thay modem qua ADB. Hay cam cap USB va kiem tra lai bang lenh 'adb devices'."
+        throw "Khong tim thay modem qua ADB. Hay cam cap USB (bat ADB tren card) va kiem tra 'adb devices'."
     }
     $serial = ($connected[0] -split "\t")[0].Trim()
     Write-Info "Da ket noi modem ADB: $serial"
@@ -74,6 +77,42 @@ function Invoke-AdbScript([string]$ScriptBody) {
     }
 }
 
+function Invoke-InstallQManagerBackend {
+    Assert-AdbDevice
+    Write-Step "Tai bo cai nen tang QManager (Entware + lighttpd + CGI backend)..."
+    Write-Warn "Luu y: Card can co ket noi Internet (gan SIM co data) de tai goi Entware & QManager."
+
+    $tmpLocal = Join-Path $env:TEMP "qmanager-installer.sh"
+    Remove-Item -Force -ErrorAction SilentlyContinue $tmpLocal
+
+    try {
+        $headers = @{ "User-Agent" = "Quectel-WebUI-ADB-Installer" }
+        Invoke-WebRequest -Uri $QMANAGER_INSTALLER_URL -OutFile $tmpLocal -Headers $headers -UseBasicParsing -TimeoutSec 60
+        $lf = ([System.IO.File]::ReadAllText($tmpLocal)) -replace "`r`n", "`n"
+        [System.IO.File]::WriteAllText($tmpLocal, $lf, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Info "Da tai xong qmanager-installer.sh"
+
+        Write-Step "Day qmanager-installer.sh len card qua ADB va chay cai dat..."
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & adb push $tmpLocal /tmp/qmanager-installer.sh
+        $pushRc = $LASTEXITCODE
+        if ($pushRc -ne 0) {
+            $ErrorActionPreference = $prev
+            throw "adb push qmanager-installer.sh that bai."
+        }
+        & adb shell "chmod +x /tmp/qmanager-installer.sh && bash /tmp/qmanager-installer.sh"
+        $ErrorActionPreference = $prev
+
+        Write-Host ""
+        Write-Info "Sau khi QManager cai xong va card khoi dong lai (~1 phut):"
+        Write-Info "Chay lai lenh nay va chon [1] de cai giao dien Quectel WebUI V2!"
+        Write-Host ""
+    } finally {
+        Remove-Item -Force -ErrorAction SilentlyContinue $tmpLocal
+    }
+}
+
 function Invoke-WebuiStatus {
     Assert-AdbDevice
     Write-Host ""
@@ -87,14 +126,16 @@ echo "  *  Dia chi Web:    https://${IP}/"
 if [ -x "$WWW/cgi-bin/quecmanager/auth/check.sh" ]; then
   echo "  *  QManager CGI:   San sang"
 else
-  echo "  !  QManager CGI:   Chua cai dat"
+  echo "  !  QManager CGI:   Chua cai dat (card trang chua co web)"
 fi
 if [ -f "$WWW/.webui-version" ]; then
   echo "  *  Quectel WebUI:  Da cai ($(head -n 1 "$WWW/.webui-version"))"
 elif grep -q "QManager 5G" "$WWW/index.html" 2>/dev/null; then
   echo "  *  Quectel WebUI:  Da cai (ban build cuc bo)"
+elif [ -f "$WWW/index.html" ]; then
+  echo "  *  Quectel WebUI:  Chua cai (dang dung giao dien QManager goc)"
 else
-  echo "  *  Quectel WebUI:  Chua cai (dang dung giao dien goc)"
+  echo "  !  Quectel WebUI:  Chua co web nao tren card"
 fi
 if [ -d "$ORIG" ]; then
   echo "  *  Sao luu goc:    Co ($ORIG)"
@@ -115,10 +156,14 @@ function Invoke-WebuiInstall {
 [ -x /usrdata/qmanager/www/cgi-bin/quecmanager/auth/check.sh ]
 '@
     if ($hasCgi -ne 0) {
-        Write-Warn "Modem chua cai nen tang QManager (/usrdata/qmanager/www/cgi-bin)."
-        Write-Warn "Hay cai QManager truoc bang lenh:"
-        Write-Host '  adb shell "PATH=/opt/bin:/usr/bin:/bin; curl -fsSL -o /tmp/qmanager-installer.sh https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/qmanager-installer.sh && bash /tmp/qmanager-installer.sh"' -ForegroundColor Yellow
-        throw "Thieu backend QManager CGI."
+        Write-Warn "Card nay chua co web / chua cai nen tang QManager (lighttpd + CGI backend)."
+        Write-Info "Can cai nen tang QManager truoc, sau do moi cai giao dien Quectel WebUI V2."
+        $ans = Read-Host "  Ban co muon tai va cai nen tang QManager qua ADB ngay bay gio khong? [Y/n]"
+        if ([string]::IsNullOrWhiteSpace($ans) -or $ans -match "^(y|yes)$") {
+            Invoke-InstallQManagerBackend
+            return
+        }
+        throw "Da huy. Hay cai nen tang QManager truoc roi chay lai."
     }
     Write-Info "QManager CGI da san sang"
 
@@ -138,7 +183,7 @@ function Invoke-WebuiInstall {
         }
 
         if (-not $release -or -not $release.tag_name) {
-            throw "Chua co ban Release nao tren GitHub ($Repo). Hay tao tag/release (vd: v2.0.0) truoc."
+            throw "Chua co ban Release nao tren GitHub ($Repo). Hay push len main hoac tao Release truoc."
         }
 
         $tag = [string]$release.tag_name
@@ -153,7 +198,6 @@ function Invoke-WebuiInstall {
         $kb = [math]::Round((Get-Item $tmpTar).Length / 1024, 1)
         Write-Info "Da tai xong ($kb KB)"
 
-        # Verify SHA-256 on Windows
         try {
             Invoke-WebRequest -Uri $shaUrl -OutFile $tmpSha -Headers $headers -UseBasicParsing -TimeoutSec 20
             $expected = ((Get-Content $tmpSha -First 1) -split "\s+")[0].Trim().ToLowerInvariant()
@@ -276,24 +320,17 @@ function Start-WebuiAdbInstaller {
     Show-Banner
 
     try {
-        if ($Action -eq "install") {
-            Invoke-WebuiInstall
-            return
-        }
-        if ($Action -eq "restore") {
-            Invoke-WebuiRestore
-            return
-        }
-        if ($Action -eq "status") {
-            Invoke-WebuiStatus
-            return
-        }
+        if ($Action -eq "install") { Invoke-WebuiInstall; return }
+        if ($Action -eq "backend") { Invoke-InstallQManagerBackend; return }
+        if ($Action -eq "restore") { Invoke-WebuiRestore; return }
+        if ($Action -eq "status")  { Invoke-WebuiStatus; return }
 
         Invoke-WebuiStatus
         Write-Host "  Chon thao tac (ADB):" -ForegroundColor White
         Write-Host "    [1] Cai dat / Cap nhat Quectel WebUI (moi nhat tu GitHub)" -ForegroundColor Cyan
-        Write-Host "    [2] Khoi phuc giao dien QManager goc" -ForegroundColor Cyan
-        Write-Host "    [3] Kiem tra trang thai" -ForegroundColor Cyan
+        Write-Host "    [2] Cai nen tang QManager goc (cho card moi chua co web)" -ForegroundColor Cyan
+        Write-Host "    [3] Khoi phuc giao dien QManager goc" -ForegroundColor Cyan
+        Write-Host "    [4] Kiem tra trang thai" -ForegroundColor Cyan
         Write-Host "    [0] Thoat" -ForegroundColor Cyan
         Write-Host ""
         $choice = Read-Host "  Nhap lua chon [1]"
@@ -301,8 +338,9 @@ function Start-WebuiAdbInstaller {
 
         switch ($choice.Trim()) {
             "1" { Invoke-WebuiInstall }
-            "2" { Invoke-WebuiRestore }
-            "3" { Invoke-WebuiStatus }
+            "2" { Invoke-InstallQManagerBackend }
+            "3" { Invoke-WebuiRestore }
+            "4" { Invoke-WebuiStatus }
             "0" { Write-Host "`n  Tam biet!`n" }
             default { Write-Err "Lua chon khong hop le: $choice" }
         }
