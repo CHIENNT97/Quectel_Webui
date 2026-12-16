@@ -228,8 +228,21 @@ chmod 755 "$TMP_BIN"
 mv -f "$TMP_BIN" "$BIN_PATH"
 sync
 
-# Write persistent systemd service in /etc/systemd/system (rw UBIFS on Quectel)
-mkdir -p /etc/systemd/system /etc/systemd/system/multi-user.target.wants
+# Write the systemd unit into the rootfs (/lib/systemd/system) so systemd sees it at boot.
+# (/etc is mounted later than systemd start on RM520N, units there are ignored after power cycle.)
+RW_REMOUNTED=0
+UNIT_DIR="/lib/systemd/system"
+if ! touch "$UNIT_DIR/.qw" 2>/dev/null; then
+  mount -o remount,rw / 2>/dev/null && RW_REMOUNTED=1
+fi
+if touch "$UNIT_DIR/.qw" 2>/dev/null; then
+  rm -f "$UNIT_DIR/.qw"
+else
+  UNIT_DIR="/etc/systemd/system"
+fi
+UNIT_PATH="$UNIT_DIR/qwebui.service"
+mkdir -p "$UNIT_DIR/multi-user.target.wants"
+rm -f /etc/systemd/system/qwebui.service /etc/systemd/system/multi-user.target.wants/qwebui.service
 cat > "$UNIT_PATH" << 'EOF'
 [Unit]
 Description=Quectel 5G Standalone WebUI (qwebui)
@@ -246,7 +259,9 @@ LimitNOFILE=4096
 WantedBy=multi-user.target
 EOF
 
-ln -sf "$UNIT_PATH" /etc/systemd/system/multi-user.target.wants/qwebui.service
+ln -sf "$UNIT_PATH" "$UNIT_DIR/multi-user.target.wants/qwebui.service"
+sync
+[ "$RW_REMOUNTED" = "1" ] && mount -o remount,ro / 2>/dev/null
 systemctl daemon-reload
 systemctl enable qwebui 2>/dev/null || true
 systemctl restart qwebui
@@ -328,10 +343,15 @@ systemctl stop qwebui 2>/dev/null || true
 systemctl disable qwebui 2>/dev/null || true
 killall qwebui 2>/dev/null || true
 
+RW_REMOUNTED=0
+if ! touch /lib/systemd/system/.qw 2>/dev/null; then mount -o remount,rw / 2>/dev/null && RW_REMOUNTED=1; fi
+rm -f /lib/systemd/system/.qw
 rm -f /etc/systemd/system/qwebui.service \
       /etc/systemd/system/multi-user.target.wants/qwebui.service \
       /lib/systemd/system/qwebui.service \
       /lib/systemd/system/multi-user.target.wants/qwebui.service
+sync
+[ "$RW_REMOUNTED" = "1" ] && mount -o remount,ro / 2>/dev/null
 systemctl daemon-reload 2>/dev/null || true
 
 # Clean QWEBUI_FW iptables chains if present
