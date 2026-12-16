@@ -11,6 +11,22 @@
 
 ---
 
+## Hình ảnh giao diện
+
+<p align="center">
+  <img src="docs/screenshots/dashboard.png" alt="Tổng quan 5G" width="100%" />
+</p>
+
+| Trạng thái nhanh (chưa đăng nhập) | Thiết lập mật khẩu lần đầu |
+|:---:|:---:|
+| <img src="docs/screenshots/overview.png" alt="Trạng thái nhanh" /> | <img src="docs/screenshots/setup.png" alt="Thiết lập mật khẩu" /> |
+
+<p align="center">
+  <img src="docs/screenshots/network.png" alt="IP Web, Mạng và DNS" width="100%" />
+</p>
+
+---
+
 ## Tại sao chọn bản Độc lập (Standalone)?
 
 - **100% Độc lập — Không phụ thuộc bất kỳ nguồn bên thứ 3 nào:** Không cần Entware (`/opt`), không cần `lighttpd`, không cần `jq`, không cần `curl`, không cần cài nền tảng web nào trước.
@@ -44,11 +60,12 @@ irm https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install-adb.p
 ```
 
 1. Chọn **`[1]`** — Máy tính tự tải `qwebui-armv7` từ GitHub Releases, kiểm tra **SHA-256**, đẩy thẳng vào `/usrdata/qwebui/qwebui` qua ADB, tạo dịch vụ tự chạy `qwebui.service` (tự động tắt các web server cũ xung đột cổng 80/443 nếu có) và khởi chạy ngay lập tức!
-2. Mở trình duyệt vào **https://192.168.225.1/** *(chấp nhận chứng chỉ tự ký lần đầu)* → đặt mật khẩu quản trị lần đầu và sử dụng ngay!
+2. Mở trình duyệt vào **<https://192.168.225.1/>** *(chấp nhận chứng chỉ tự ký lần đầu)* → đặt mật khẩu quản trị lần đầu và sử dụng ngay!
 
 ### Quên mật khẩu hoặc Gỡ cài đặt sạch qua ADB
 
 Chạy lại đúng 1 lệnh PowerShell ở trên:
+
 - Chọn **`[2]`** — **Đặt lại mật khẩu quản trị Web** (xóa mật khẩu cũ để tạo lại mật khẩu mới trên trình duyệt).
 - Chọn **`[3]`** — **Gỡ cài đặt sạch hoàn toàn** (dừng & xóa `qwebui.service`, dọn sạch tường lửa `QWEBUI_FW`, dọn cấu hình DNS và xóa toàn bộ `/usrdata/qwebui`).
 
@@ -117,6 +134,7 @@ Hỗ trợ cờ chạy nhanh: `--install`, `--reset-password`, `--uninstall`, `-
 ## Dành cho nhà phát triển (Build cục bộ & Phát hành bản mới)
 
 ### Build toàn bộ (React + Go ARMv7) và đẩy thẳng lên modem qua ADB
+
 Yêu cầu: Node.js 20+ và Go 1.24+.
 
 ```powershell
@@ -124,6 +142,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy.ps1
 ```
 
 ### Phát hành phiên bản mới lên GitHub Releases (Tự động qua GitHub Actions)
+
 Mỗi khi push lên `main` hoặc đẩy tag `v*`, GitHub Actions (`.github/workflows/release.yml`) sẽ tự động build giao diện, biên dịch chéo `qwebui-armv7` + `sha256sum.txt` và đăng lên Releases:
 
 ```powershell
