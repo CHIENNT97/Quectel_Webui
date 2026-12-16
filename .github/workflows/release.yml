@@ -82,8 +82,11 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.name }}
-          name: Quectel WebUI Standalone (${{ steps.tag.outputs.name }})
-          generate_release_notes: true
+          name: Quectel WebUI Standalone (${{ steps.tag.outputs.build_ver }})
+          body: |
+            **Phiên bản build:** `${{ steps.tag.outputs.build_ver }}`
+            **Commit:** `${{ github.sha }}`
+            **Ghi chú:** ${{ github.event.head_commit.message }}
           make_latest: true
           files: |
             qwebui-armv7

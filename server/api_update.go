@@ -123,6 +123,7 @@ func (u *UpdateAPI) fetchLatestRelease() (*UpdateCheckInfo, error) {
 		Assets      []struct {
 			Name               string `json:"name"`
 			Size               int64  `json:"size"`
+			UpdatedAt          string `json:"updated_at"`
 			BrowserDownloadURL string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
@@ -134,19 +135,24 @@ func (u *UpdateAPI) fetchLatestRelease() (*UpdateCheckInfo, error) {
 	}
 
 	rel := releases[0]
-	var binURL, shaURL string
+	var binURL, shaURL, binUpdated string
 	var binSize int64
 	for _, a := range rel.Assets {
 		switch a.Name {
 		case "qwebui-armv7":
 			binURL = a.BrowserDownloadURL
 			binSize = a.Size
+			binUpdated = a.UpdatedAt
 		case "sha256sum.txt":
 			shaURL = a.BrowserDownloadURL
 		}
 	}
 	if binURL == "" {
 		return nil, fmt.Errorf("bản phát hành %s chưa có file qwebui-armv7", rel.TagName)
+	}
+	publishedAt := binUpdated
+	if publishedAt == "" {
+		publishedAt = rel.PublishedAt
 	}
 
 	remoteSha := ""
@@ -179,8 +185,8 @@ func (u *UpdateAPI) fetchLatestRelease() (*UpdateCheckInfo, error) {
 		CurrentSHA256:   curSha,
 		LatestTag:       rel.TagName,
 		LatestName:      rel.Name,
-		PublishedAt:     rel.PublishedAt,
-		ReleaseNotes:    strings.TrimSpace(rel.Body),
+		PublishedAt:     publishedAt,
+		ReleaseNotes:    dedupeNotes(rel.Body),
 		AssetSize:       binSize,
 		DownloadURL:     binURL,
 		RemoteSHA256:    remoteSha,
@@ -473,4 +479,21 @@ func verifyArmElf(path string) error {
 		return fmt.Errorf("kiến trúc CPU không khớp (machine=%d)", machine)
 	}
 	return nil
+}
+
+func dedupeNotes(raw string) string {
+	seen := make(map[string]bool)
+	var lines []string
+	for _, l := range strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n") {
+		t := strings.TrimSpace(l)
+		if t == "" {
+			continue
+		}
+		if seen[t] {
+			continue
+		}
+		seen[t] = true
+		lines = append(lines, t)
+	}
+	return strings.Join(lines, "\n")
 }
