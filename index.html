@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi" class="dark" data-accent="cyan">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#070b14" />
+    <title>QManager 5G</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem("qmv2_theme") || "dark";
+          var a = localStorage.getItem("qmv2_accent") || "cyan";
+          var l = localStorage.getItem("qmv2_lang") || "vi";
+          var root = document.documentElement;
+          root.classList.toggle("dark", t !== "light");
+          root.classList.toggle("light", t === "light");
+          root.setAttribute("data-accent", a);
+          root.setAttribute("lang", l === "en" ? "en" : "vi");
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", t === "light" ? "#f4f7fb" : "#070b14");
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
