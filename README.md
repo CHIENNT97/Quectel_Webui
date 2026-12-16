@@ -70,6 +70,26 @@ powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action status
 
 ---
 
+## Cách 1b: Cài bằng lệnh `adb shell` trên Windows (card không cần mạng)
+
+Máy Windows tải file về, đẩy vào card bằng `adb push`, rồi chạy `install.sh` bằng `adb shell`. Dán vào **PowerShell**:
+
+```powershell
+$r="https://github.com/CHIENNT97/Quectel_Webui/releases/latest/download"; iwr "$r/qwebui-armv7" -OutFile "$env:TEMP\qwebui-armv7"; iwr "https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install.sh" -OutFile "$env:TEMP\qwebui-install.sh"; adb push "$env:TEMP\qwebui-armv7" /tmp/qwebui-armv7; adb push "$env:TEMP\qwebui-install.sh" /tmp/qwebui-install.sh; adb shell "WEBUI_USE_PUSHED=1 sh /tmp/qwebui-install.sh --install"
+```
+
+Gỡ cài đặt / đặt lại mật khẩu / kiểm tra trạng thái (cần `install.sh` đã push như trên):
+
+```powershell
+adb shell "sh /tmp/qwebui-install.sh --uninstall"
+adb shell "sh /tmp/qwebui-install.sh --reset-password"
+adb shell "sh /tmp/qwebui-install.sh --status"
+```
+
+> Nếu file `install.sh` trong `/tmp` đã mất (sau khi card khởi động lại), chỉ cần `adb push` lại `install.sh` rồi chạy lệnh trên.
+
+---
+
 ## Cách 2: Cài trực tiếp trong SSH / ADB Shell (khi modem đã có mạng + `curl`/`wget`)
 
 ```sh

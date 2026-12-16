@@ -104,13 +104,21 @@ fetch_release_tag() {
 do_install() {
     check_root
     check_platform
-    resolve_downloader || die "Card chua co curl/wget. Hay dung trinh cai ADB tren Windows: irm https://raw.githubusercontent.com/${GITHUB_REPO}/main/install-adb.ps1 | iex"
+    if [ -s "$TMP_BIN" ] && [ "${WEBUI_USE_PUSHED:-0}" = "1" ]; then
+        info "Dung file qwebui-armv7 da day san tu may tinh ($TMP_BIN)"
+        _pushed=1
+    else
+        _pushed=0
+        resolve_downloader || die "Card chua co curl/wget (hoac khong co mang). Dung lenh ADB tren Windows (xem README)."
+    fi
 
     _free_kb=$(df -k /usrdata 2>/dev/null | awk 'NR==2 {print $4}')
     if [ -n "$_free_kb" ] && [ "$_free_kb" -lt 10240 ]; then
         die "Bo nho /usrdata con qua it (${_free_kb} KB). Can toi thieu 10 MB trong."
     fi
 
+    RELEASE_TAG="local"
+    if [ "$_pushed" = "0" ]; then
     step "Kiem tra ban phat hanh moi nhat tren GitHub (${GITHUB_REPO})..."
     RELEASE_TAG=""
     if [ -n "${WEBUI_VERSION:-}" ]; then
@@ -140,6 +148,7 @@ do_install() {
         fi
     fi
     rm -f "$TMP_SHA"
+    fi
 
     step "Cai dat dich vu doc lap qwebui.service..."
     systemctl stop qwebui 2>/dev/null || true
