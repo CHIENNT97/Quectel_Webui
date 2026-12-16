@@ -50,7 +50,7 @@ function SignalBarsGraphic({ quality }: { quality: SignalQuality }) {
 export function PublicOverviewPage() {
   const { t, lang } = useI18n();
   const { navigate } = useRouter();
-  const { authenticated } = useAuth();
+  const { authenticated, setupRequired } = useAuth();
 
   const [data, setData] = useState<PublicOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -97,7 +97,7 @@ export function PublicOverviewPage() {
         <div className="flex items-center gap-2.5">
           <BrandMark size={30} />
           <span className="text-sm font-bold tracking-tight text-[var(--text-primary)]">
-            QManager 5G
+            Quectel 5G
           </span>
         </div>
         <ThemeControls compact />
@@ -246,6 +246,11 @@ export function PublicOverviewPage() {
                     <>
                       {t("pub.goDashboard")}
                       <ArrowRight className="w-4 h-4" />
+                    </>
+                  ) : setupRequired ? (
+                    <>
+                      <Lock className="w-4 h-4" />
+                      {lang === "vi" ? "Thiết lập mật khẩu lần đầu" : "Set Up Admin Password"}
                     </>
                   ) : (
                     <>

@@ -1,21 +1,19 @@
 #!/bin/sh
 # ==============================================================================
-# Quectel WebUI (QManager 5G V2) — Interactive Installer for RM502Q / RM520N
+# Quectel 5G Standalone WebUI (qwebui) — Direct Modem Installer (SSH / ADB Shell)
+# 100% Independent Single ARMv7 Binary — Zero Entware / lighttpd / QManager needed!
 # https://github.com/CHIENNT97/Quectel_Webui
 #
-# Quick Install (SSH or ADB shell on modem):
-#   curl -fsSL -o /tmp/webui-install.sh \
+# Quick Install (SSH or ADB shell on modem with Internet):
+#   curl -fsSL -o /tmp/qwebui-install.sh \
 #     https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install.sh && \
-#     sh /tmp/webui-install.sh
-#
-# Environment variables:
-#   WEBUI_VERSION   Pin a specific release tag (default: latest release)
-#   WEBUI_REPO      Override GitHub repo (default: CHIENNT97/Quectel_Webui)
+#     sh /tmp/qwebui-install.sh
 #
 # Flags:
-#   --install       Non-interactive install / upgrade
-#   --restore       Non-interactive restore original QManager UI
-#   --status        Show current installation status
+#   --install          Non-interactive install / upgrade
+#   --reset-password   Clear admin web password
+#   --uninstall        Non-interactive clean uninstall
+#   --status           Show installation status
 # ==============================================================================
 
 PATH="/opt/bin:/opt/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -23,18 +21,13 @@ export PATH
 
 GITHUB_REPO="${WEBUI_REPO:-CHIENNT97/Quectel_Webui}"
 GITHUB_API="https://api.github.com/repos/${GITHUB_REPO}/releases"
-QMANAGER_INSTALLER_URL="https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/qmanager-installer.sh"
-QMANAGER_UNINSTALLER_URL="https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/scripts/uninstall_rm520n.sh"
 
-ARCHIVE_PATH="/tmp/quectel-webui.tar.gz"
-CHECKSUM_PATH="/tmp/quectel-webui_sha256sum.txt"
-
-WWW_ROOT="/usrdata/qmanager/www"
-WWW_ORIG="/usrdata/qmanager/www.orig"
-WWW_NEW="/usrdata/qmanager/www.new"
-WWW_PREV="/usrdata/qmanager/www.prev"
-CGI_CHECK="${WWW_ROOT}/cgi-bin/quecmanager/auth/check.sh"
-VERSION_FILE="${WWW_ROOT}/.webui-version"
+DATA_DIR="/usrdata/qwebui"
+BIN_PATH="${DATA_DIR}/qwebui"
+CFG_PATH="${DATA_DIR}/config.json"
+UNIT_PATH="/etc/systemd/system/qwebui.service"
+TMP_BIN="/tmp/qwebui-armv7"
+TMP_SHA="/tmp/qwebui_sha256sum.txt"
 
 # --- Colors ------------------------------------------------------------------
 if [ -t 1 ]; then
@@ -55,9 +48,8 @@ err()  { printf "  ${RED}x${NC}  %s\n" "$1"; }
 step() { printf "\n  ${CYAN}>${NC}  ${BOLD}%s${NC}\n" "$1"; }
 die()  { err "$1"; exit 1; }
 
-# --- System Checks -----------------------------------------------------------
 check_root() {
-    [ "$(id -u)" -eq 0 ] || die "Vui long chay script voi quyen root (sudo / root shell)."
+    [ "$(id -u)" -eq 0 ] || die "Vui long chay script voi quyen root."
 }
 
 check_platform() {
@@ -69,15 +61,6 @@ get_lan_ip() {
     [ -n "$_ip" ] && printf "%s" "$_ip" || printf "192.168.225.1"
 }
 
-get_installed_version() {
-    if [ -f "$VERSION_FILE" ]; then
-        cat "$VERSION_FILE" 2>/dev/null | head -n 1
-    else
-        printf ""
-    fi
-}
-
-# --- Downloader (curl / wget auto-detect) ------------------------------------
 _DL_TOOL=""
 resolve_downloader() {
     if [ -z "$_DL_TOOL" ]; then
@@ -97,8 +80,8 @@ download_file() {
     _dest="$2"
     resolve_downloader || return 1
     case "$_DL_TOOL" in
-        curl) curl -fsSL --connect-timeout 15 --max-time 90 -o "$_dest" "$_url" 2>/dev/null ;;
-        wget) wget -q -T 60 -O "$_dest" "$_url" 2>/dev/null ;;
+        curl) curl -fsSL --connect-timeout 15 --max-time 120 -o "$_dest" "$_url" 2>/dev/null ;;
+        wget) wget -q -T 90 -O "$_dest" "$_url" 2>/dev/null ;;
     esac
     _rc=$?
     [ "$_rc" -ne 0 ] && rm -f "$_dest"
@@ -107,313 +90,224 @@ download_file() {
 
 fetch_release_tag() {
     _api="$1"
-    _tmp="/tmp/webui_release_api.json"
+    _tmp="/tmp/qwebui_release_api.json"
     rm -f "$_tmp"
     download_file "$_api" "$_tmp" || return 1
-
-    if command -v jq >/dev/null 2>&1; then
-        case "$_api" in
-            */releases|*/releases\?*)
-                RELEASE_TAG=$(jq -r '.[0].tag_name // empty' "$_tmp" 2>/dev/null)
-                ;;
-            *)
-                RELEASE_TAG=$(jq -r '.tag_name // empty' "$_tmp" 2>/dev/null)
-                ;;
-        esac
-    else
-        RELEASE_TAG=$(grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' "$_tmp" | head -n 1 | cut -d'"' -f4)
-    fi
+    RELEASE_TAG=$(grep -o '"tag_name"[[:space:]]*:[[:space:]]*"[^"]*"' "$_tmp" | head -n 1 | cut -d'"' -f4)
     rm -f "$_tmp"
     [ -n "$RELEASE_TAG" ]
 }
 
-restart_lighttpd() {
-    if command -v systemctl >/dev/null 2>&1; then
-        systemctl restart lighttpd 2>/dev/null || true
-    elif [ -x /etc/init.d/lighttpd ]; then
-        /etc/init.d/lighttpd restart 2>/dev/null || true
-    fi
-}
-
-# --- Backend check (auto-offer QManager install if missing) ------------------
-ensure_backend() {
-    if [ -x "$CGI_CHECK" ]; then
-        return 0
-    fi
-
-    warn "Chua tim thay backend QManager ($CGI_CHECK)."
-    warn "Quectel WebUI can nen tang QManager CGI de giao tiep voi modem."
-    if [ "$NON_INTERACTIVE" = "1" ]; then
-        die "Hay cai QManager truoc roi chay lai script nay."
-    fi
-
-    printf "\n  Ban co muon tai va chay bo cai QManager goc ngay bay gio khong? [y/N] "
-    read -r _ans
-    case "$_ans" in
-        y|Y|yes|YES)
-            step "Dang tai QManager installer..."
-            download_file "$QMANAGER_INSTALLER_URL" /tmp/qmanager-installer.sh || die "Tai QManager installer that bai."
-            if command -v bash >/dev/null 2>&1; then
-                bash /tmp/qmanager-installer.sh
-            else
-                sh /tmp/qmanager-installer.sh
-            fi
-            info "Sau khi modem khoi dong lai xong, chay lai lenh cai Quectel WebUI nay."
-            exit 0
-            ;;
-        *)
-            die "Da huy cai dat. Hay cai QManager truoc."
-            ;;
-    esac
-}
-
 # ==============================================================================
-# Action 1: Install / Upgrade
+# Action 1: Standalone Install / Upgrade
 # ==============================================================================
 do_install() {
     check_root
     check_platform
-    resolve_downloader || die "Khong tim thay curl hoac wget. Hay cai bang: opkg update && opkg install curl"
-    ensure_backend
+    resolve_downloader || die "Card chua co curl/wget. Hay dung trinh cai ADB tren Windows: irm https://raw.githubusercontent.com/${GITHUB_REPO}/main/install-adb.ps1 | iex"
 
-    _cur=$(get_installed_version)
-    if [ -n "$_cur" ]; then
-        info "Phien ban hien tai: $_cur"
+    _free_kb=$(df -k /usrdata 2>/dev/null | awk 'NR==2 {print $4}')
+    if [ -n "$_free_kb" ] && [ "$_free_kb" -lt 10240 ]; then
+        die "Bo nho /usrdata con qua it (${_free_kb} KB). Can toi thieu 10 MB trong."
     fi
 
     step "Kiem tra ban phat hanh moi nhat tren GitHub (${GITHUB_REPO})..."
     RELEASE_TAG=""
     if [ -n "${WEBUI_VERSION:-}" ]; then
-        info "Phien ban chi dinh: $WEBUI_VERSION"
-        fetch_release_tag "${GITHUB_API}/tags/${WEBUI_VERSION}" || die "Khong tim thay release $WEBUI_VERSION tren GitHub."
+        fetch_release_tag "${GITHUB_API}/tags/${WEBUI_VERSION}" || die "Khong tim thay release ${WEBUI_VERSION}."
     else
-        fetch_release_tag "${GITHUB_API}?per_page=1" || die "Khong the lay thong tin release tu GitHub. Kiem tra ket noi mang hoac tao Release truoc."
+        fetch_release_tag "${GITHUB_API}?per_page=1" || die "Khong lay duoc thong tin release tu GitHub. Kiem tra ket noi mang."
     fi
     info "Phien ban se cai: ${RELEASE_TAG}"
 
     _base="https://github.com/${GITHUB_REPO}/releases/download/${RELEASE_TAG}"
-    _tar_url="${_base}/quectel-webui.tar.gz"
-    _sha_url="${_base}/sha256sum.txt"
+    rm -f "$TMP_BIN" "$TMP_SHA"
 
-    step "Dang tai quectel-webui.tar.gz (${RELEASE_TAG})..."
-    rm -f "$ARCHIVE_PATH" "$CHECKSUM_PATH"
-    download_file "$_tar_url" "$ARCHIVE_PATH" || die "Tai file that bai: $_tar_url"
-    _sz=$(du -k "$ARCHIVE_PATH" 2>/dev/null | awk '{print $1 " KB"}')
+    step "Dang tai qwebui-armv7 (${RELEASE_TAG})..."
+    download_file "${_base}/qwebui-armv7" "$TMP_BIN" || die "Tai qwebui-armv7 that bai."
+    _sz=$(du -m "$TMP_BIN" 2>/dev/null | awk '{print $1 " MB"}')
     info "Da tai xong (${_sz})"
 
-    # Verify SHA-256 checksum
-    if download_file "$_sha_url" "$CHECKSUM_PATH" && [ -s "$CHECKSUM_PATH" ]; then
+    if download_file "${_base}/sha256sum.txt" "$TMP_SHA" && [ -s "$TMP_SHA" ]; then
         if command -v sha256sum >/dev/null 2>&1; then
-            _exp=$(awk '{print $1}' "$CHECKSUM_PATH" | head -n 1)
-            _got=$(sha256sum "$ARCHIVE_PATH" | awk '{print $1}')
+            _exp=$(awk '{print $1}' "$TMP_SHA" | head -n 1)
+            _got=$(sha256sum "$TMP_BIN" | awk '{print $1}')
             if [ "$_exp" != "$_got" ]; then
-                rm -f "$ARCHIVE_PATH" "$CHECKSUM_PATH"
-                die "Loi kiem tra SHA-256! File tai ve co the bi hong."
+                rm -f "$TMP_BIN" "$TMP_SHA"
+                die "Loi kiem tra SHA-256! File tai ve khong khop."
             fi
             info "Da xac thuc SHA-256 hop le"
-        else
-            warn "Thieu lenh sha256sum, bo qua buoc kiem tra checksum."
         fi
-    else
-        warn "Khong co sha256sum.txt trong release, tiep tuc cai dat..."
     fi
-    rm -f "$CHECKSUM_PATH"
+    rm -f "$TMP_SHA"
 
-    step "Sao luu ban QManager goc & trien khai giao dien moi..."
-    if [ ! -d "$WWW_ORIG" ]; then
-        cp -a "$WWW_ROOT" "$WWW_ORIG" || die "Khong the tao ban sao luu $WWW_ORIG"
-        info "Da sao luu giao dien goc tai $WWW_ORIG"
-    else
-        info "Giu nguyen ban sao luu goc tai $WWW_ORIG"
-    fi
+    step "Cai dat dich vu doc lap qwebui.service..."
+    systemctl stop qwebui 2>/dev/null || true
+    killall qwebui 2>/dev/null || true
 
-    rm -rf "$WWW_NEW" "$WWW_PREV"
-    mkdir -p "$WWW_NEW"
-    tar -xzf "$ARCHIVE_PATH" -C "$WWW_NEW" || die "Giai nen that bai!"
-    [ -f "$WWW_NEW/index.html" ] || die "File nen khong chua index.html hop le!"
+    # Stop & disable conflicting port 80/443 or /dev/smd11 services if present
+    _conflicts="lighttpd qmanager-poller qmanager-ping qmanager-sites qmanager-console qmanager-firewall-watch qmanager-firewall qmanager-watchcat qmanager-tower-failover qmanager-atd qmanager-ttl qmanager-mtu qmanager-sms-storage qmanager-setup simpleadmin"
+    for _svc in $_conflicts; do
+        if systemctl is-active "$_svc" >/dev/null 2>&1 || [ -L "/lib/systemd/system/multi-user.target.wants/${_svc}.service" ] || [ -L "/etc/systemd/system/multi-user.target.wants/${_svc}.service" ]; then
+            systemctl stop "$_svc" 2>/dev/null || true
+            systemctl disable "$_svc" 2>/dev/null || true
+            rm -f "/lib/systemd/system/multi-user.target.wants/${_svc}.service" 2>/dev/null || true
+            rm -f "/etc/systemd/system/multi-user.target.wants/${_svc}.service" 2>/dev/null || true
+        fi
+    done
+    killall lighttpd 2>/dev/null || true
 
-    # Preserve CGI backend and locale packs with exact execute permissions
-    cp -a "$WWW_ROOT/cgi-bin" "$WWW_NEW/" || die "Khong the sao chep cgi-bin!"
-    if [ -d "$WWW_ROOT/locales-packs" ]; then
-        cp -a "$WWW_ROOT/locales-packs" "$WWW_NEW/"
-    fi
-
-    printf "%s\n" "$RELEASE_TAG" > "$WWW_NEW/.webui-version"
-
-    # Normalize static permissions while skipping cgi-bin
-    find "$WWW_NEW" -path "$WWW_NEW/cgi-bin" -prune -o -type d -exec chmod 755 {} +
-    find "$WWW_NEW" -path "$WWW_NEW/cgi-bin" -prune -o -type f -exec chmod 644 {} +
-
-    [ -x "$WWW_NEW/cgi-bin/quecmanager/auth/check.sh" ] || die "Kiem tra quyen thuc thi cgi-bin that bai!"
-
-    # Atomic swap
-    mv "$WWW_ROOT" "$WWW_PREV" || die "Loi hoan doi thu muc web!"
-    mv "$WWW_NEW" "$WWW_ROOT" || {
-        mv "$WWW_PREV" "$WWW_ROOT" 2>/dev/null || true
-        die "Loi hoan doi thu muc web — da khoi phuc lai trang thai cu."
-    }
-    rm -rf "$WWW_PREV" "$ARCHIVE_PATH"
+    mkdir -p "$DATA_DIR" /etc/systemd/system /etc/systemd/system/multi-user.target.wants
+    chmod 755 "$TMP_BIN"
+    mv -f "$TMP_BIN" "$BIN_PATH"
     sync
 
-    step "Khoi dong lai lighttpd..."
-    restart_lighttpd
+    cat > "$UNIT_PATH" << 'EOF'
+[Unit]
+Description=Quectel 5G Standalone WebUI (qwebui)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usrdata/qwebui/qwebui -data /usrdata/qwebui
+Restart=always
+RestartSec=3
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+    ln -sf "$UNIT_PATH" /etc/systemd/system/multi-user.target.wants/qwebui.service
+    systemctl daemon-reload
+    systemctl enable qwebui 2>/dev/null || true
+    systemctl restart qwebui
+
+    sleep 2
+    systemctl is-active qwebui >/dev/null 2>&1 || die "qwebui khong the khoi chay. Kiem tra: journalctl -u qwebui -n 20"
 
     _ip=$(get_lan_ip)
+    _ver=$("$BIN_PATH" --version 2>/dev/null || echo "$RELEASE_TAG")
     printf "\n"
-    info "${GREEN}${BOLD}CAI DAT THANH CONG Quectel WebUI ${RELEASE_TAG}!${NC}"
-    info "Truy cap ngay: ${CYAN}https://${_ip}/${NC}  (nhan Ctrl + F5 neu trinh duyet con cache cu)"
-    info "Dung luong /usrdata/qmanager/www: $(du -sh "$WWW_ROOT" 2>/dev/null | awk '{print $1}')"
+    info "${GREEN}${BOLD}CAI DAT THANH CONG Quectel 5G Standalone WebUI (${_ver})!${NC}"
+    info "Truy cap ngay: ${CYAN}https://${_ip}/${NC}"
+    if [ ! -f "$CFG_PATH" ] || ! grep -q '"password_hash": "[0-9a-f]' "$CFG_PATH" 2>/dev/null; then
+        info "Lan dau su dung: Mo Web va dat mat khau quan tri moi."
+    fi
     printf "\n"
 }
 
 # ==============================================================================
-# Action 2: Restore Original QManager UI
+# Action 2: Reset Web Admin Password
 # ==============================================================================
-do_restore() {
+do_reset_password() {
     check_root
-    check_platform
-
-    [ -d "$WWW_ORIG" ] || die "Khong tim thay ban sao luu goc tai $WWW_ORIG."
-
-    if [ "$NON_INTERACTIVE" != "1" ]; then
-        printf "\n  Khoi phuc lai giao dien QManager goc tu %s? [y/N] " "$WWW_ORIG"
-        read -r _ans
-        case "$_ans" in y|Y|yes|YES) ;; *) printf "\n  Da huy.\n\n"; return ;; esac
-    fi
-
-    step "Dang khoi phuc giao dien QManager goc..."
-    rm -rf "$WWW_NEW" "$WWW_PREV"
-    cp -a "$WWW_ORIG" "$WWW_NEW" || die "Sao chep ban goc that bai."
-    # Always keep the latest live cgi-bin in case backend was updated
-    if [ -d "$WWW_ROOT/cgi-bin" ]; then
-        rm -rf "$WWW_NEW/cgi-bin"
-        cp -a "$WWW_ROOT/cgi-bin" "$WWW_NEW/"
-    fi
-
-    mv "$WWW_ROOT" "$WWW_PREV"
-    mv "$WWW_NEW" "$WWW_ROOT"
-    rm -rf "$WWW_PREV"
-    sync
-
-    restart_lighttpd
-    printf "\n"
-    info "${GREEN}${BOLD}Da khoi phuc giao dien QManager goc thanh cong!${NC}"
-    info "Truy cap: ${CYAN}https://$(get_lan_ip)/${NC} (nhan Ctrl + F5)"
+    [ -x "$BIN_PATH" ] || die "Quectel WebUI chua duoc cai dat."
+    step "Dat lai mat khau quan tri Web..."
+    "$BIN_PATH" -data "$DATA_DIR" --reset-password
+    systemctl restart qwebui 2>/dev/null || true
+    info "Da xoa mat khau cu! Mo https://$(get_lan_ip)/#/login de tao mat khau moi."
     printf "\n"
 }
 
 # ==============================================================================
-# Action 3: Full Uninstall (QManager + Quectel WebUI)
+# Action 3: Clean Uninstall
 # ==============================================================================
 do_uninstall() {
     check_root
     check_platform
-    resolve_downloader || die "Khong tim thay curl hoac wget de tai script go cai dat."
 
-    _flags="--force"
     if [ "$NON_INTERACTIVE" != "1" ]; then
         printf "\n"
-        warn "Thao tac nay se GO SACH toan bo QManager + Quectel WebUI khoi card!"
-        warn "Entware (/opt) duoc giu nguyen."
-        printf "\n  Ban co chac chan muon go bo hoan toan khong? [y/N] "
+        warn "Thao tac nay se GO SACH Quectel WebUI Standalone (/usrdata/qwebui va dich vu qwebui)."
+        printf "\n  Ban co chac chan muon go cai dat khong? [y/N] "
         read -r _ans
         case "$_ans" in y|Y|yes|YES) ;; *) printf "\n  Da huy.\n\n"; return ;; esac
-
-        printf "  Xoa luon mat khau & cau hinh (/etc/qmanager --purge)? [y/N] "
-        read -r _pans
-        case "$_pans" in y|Y|yes|YES) _flags="--force --purge" ;; esac
-    else
-        [ "${PURGE_MODE:-0}" = "1" ] && _flags="--force --purge"
     fi
 
-    step "Dang tai script go cai dat chuan (uninstall_rm520n.sh)..."
-    rm -f /tmp/uninstall_rm520n.sh
-    download_file "$QMANAGER_UNINSTALLER_URL" /tmp/uninstall_rm520n.sh || die "Tai uninstall_rm520n.sh that bai."
-    chmod +x /tmp/uninstall_rm520n.sh
+    step "Dang go cai dat sach Quectel WebUI..."
+    systemctl stop qwebui 2>/dev/null || true
+    systemctl disable qwebui 2>/dev/null || true
+    killall qwebui 2>/dev/null || true
 
-    step "Dang go cai dat QManager + Quectel WebUI..."
-    rm -rf "$WWW_ORIG" "$WWW_PREV" "$WWW_NEW" /usrdata/qmanager/www.v2
-    if command -v bash >/dev/null 2>&1; then
-        bash /tmp/uninstall_rm520n.sh $_flags
-    else
-        sh /tmp/uninstall_rm520n.sh $_flags
+    rm -f /etc/systemd/system/qwebui.service \
+          /etc/systemd/system/multi-user.target.wants/qwebui.service \
+          /lib/systemd/system/qwebui.service \
+          /lib/systemd/system/multi-user.target.wants/qwebui.service
+    systemctl daemon-reload 2>/dev/null || true
+
+    for _bin in iptables ip6tables; do
+        if command -v "$_bin" >/dev/null 2>&1; then
+            "$_bin" -D INPUT -j QWEBUI_FW 2>/dev/null || true
+            "$_bin" -F QWEBUI_FW 2>/dev/null || true
+            "$_bin" -X QWEBUI_FW 2>/dev/null || true
+        fi
+    done
+
+    if [ -f /etc/data/dnsmasq.conf ] && grep -q "# BEGIN QWEBUI-DNS" /etc/data/dnsmasq.conf 2>/dev/null; then
+        sed '/# BEGIN QWEBUI-DNS/,/# END QWEBUI-DNS/d' /etc/data/dnsmasq.conf > /tmp/dnsmasq.clean && mv /tmp/dnsmasq.clean /etc/data/dnsmasq.conf
+        killall -HUP dnsmasq 2>/dev/null || true
     fi
-    rm -f /tmp/uninstall_rm520n.sh
+
+    rm -rf "$DATA_DIR"
+    sync
+    printf "\n"
+    info "${GREEN}${BOLD}Da go cai dat hoan toan Quectel WebUI khoi card!${NC}"
+    printf "\n"
 }
 
 # ==============================================================================
 # Action 4: Show Status
 # ==============================================================================
 do_status() {
-    _ver=$(get_installed_version)
     _ip=$(get_lan_ip)
+    _free_mb=$(df -m /usrdata 2>/dev/null | awk 'NR==2 {print $4}')
     printf "\n"
-    info "Repo:           ${GITHUB_REPO}"
-    info "Dia chi Web:    https://${_ip}/"
-    if [ -x "$CGI_CHECK" ]; then
-        info "QManager CGI:   San sang"
+    info "Repo:            ${GITHUB_REPO}"
+    info "Dia chi Web:     https://${_ip}/"
+    info "Trong /usrdata:  ${_free_mb:-?} MB"
+    if [ -x "$BIN_PATH" ]; then
+        _ver=$("$BIN_PATH" --version 2>/dev/null || echo "unknown")
+        _st=$(systemctl is-active qwebui 2>/dev/null || echo "inactive")
+        info "Quectel WebUI:   Da cai (${_ver})"
+        info "Dich vu qwebui:  ${_st}"
+        if [ -f "$CFG_PATH" ] && grep -q '"password_hash": "[0-9a-f]' "$CFG_PATH" 2>/dev/null; then
+            info "Mat khau Web:    Da thiet lap"
+        else
+            warn "Mat khau Web:    Chua thiet lap (mo Web de tao lan dau)"
+        fi
     else
-        warn "QManager CGI:   Chua cai dat"
-    fi
-    if [ -n "$_ver" ]; then
-        info "Quectel WebUI:  Da cai (${_ver})"
-    else
-        info "Quectel WebUI:  Chua cai (dang dung giao dien goc)"
-    fi
-    if [ -d "$WWW_ORIG" ]; then
-        info "Sao luu goc:    Co (${WWW_ORIG})"
-    else
-        info "Sao luu goc:    Chua tao"
+        warn "Quectel WebUI:   Chua cai dat"
     fi
     printf "\n"
 }
 
-# ==============================================================================
-# Banner & Interactive Menu
-# ==============================================================================
 show_banner() {
     printf "\n"
-    printf "  ${CYAN}${BOLD}======================================================${NC}\n"
-    printf "  ${BOLD}   Quectel WebUI — QManager 5G V2 Installer${NC}\n"
-    printf "  ${DIM}   https://github.com/${GITHUB_REPO}${NC}\n"
-    printf "  ${CYAN}${BOLD}======================================================${NC}\n"
+    printf "  ${CYAN}${BOLD}==========================================================${NC}\n"
+    printf "  ${BOLD}   Quectel 5G WebUI (Standalone) — Direct Installer${NC}\n"
+    printf "  ${DIM}   100%% Doc lap | 1 File ARMv7 | https://github.com/${GITHUB_REPO}${NC}\n"
+    printf "  ${CYAN}${BOLD}==========================================================${NC}\n"
 }
 
 NON_INTERACTIVE=0
-PURGE_MODE=0
 case "${1:-}" in
     --install|-i)
-        NON_INTERACTIVE=1
-        show_banner
-        do_install
-        exit 0
-        ;;
-    --restore|-r)
-        NON_INTERACTIVE=1
-        show_banner
-        do_restore
-        exit 0
-        ;;
+        NON_INTERACTIVE=1; show_banner; do_install; exit 0 ;;
+    --reset-password|-p)
+        NON_INTERACTIVE=1; show_banner; do_reset_password; exit 0 ;;
     --uninstall|-u)
-        NON_INTERACTIVE=1
-        [ "${2:-}" = "--purge" ] && PURGE_MODE=1
-        show_banner
-        do_uninstall
-        exit 0
-        ;;
+        NON_INTERACTIVE=1; show_banner; do_uninstall; exit 0 ;;
     --status|-s)
-        show_banner
-        do_status
-        exit 0
-        ;;
+        show_banner; do_status; exit 0 ;;
 esac
 
 show_banner
 do_status
 printf "  ${BOLD}Chon thao tac:${NC}\n"
-printf "    ${CYAN}[1]${NC} Cai dat / Cap nhat Quectel WebUI (moi nhat tu GitHub)\n"
-printf "    ${CYAN}[2]${NC} Chi go WebUI V2 -> quay ve giao dien QManager goc\n"
-printf "    ${YELLOW}[3]${NC} Go sach hoan toan QManager + WebUI khoi card\n"
+printf "    ${CYAN}[1]${NC} Cai dat / Cap nhat Quectel WebUI (Doc lap 100%%)\n"
+printf "    ${CYAN}[2]${NC} Dat lai mat khau quan tri Web\n"
+printf "    ${YELLOW}[3]${NC} Go cai dat sach Quectel WebUI khoi card\n"
 printf "    ${CYAN}[4]${NC} Kiem tra trang thai\n"
 printf "    ${CYAN}[0]${NC} Thoat\n\n"
 printf "  Nhap lua chon [1]: "
@@ -422,7 +316,7 @@ read -r _choice
 
 case "$_choice" in
     1) do_install ;;
-    2) do_restore ;;
+    2) do_reset_password ;;
     3) do_uninstall ;;
     4) do_status ;;
     0|q|Q) printf "\n  Tam biet!\n\n" ;;

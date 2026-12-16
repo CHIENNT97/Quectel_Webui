@@ -1,122 +1,102 @@
 <div align="center">
-  <img src="public/favicon.svg" alt="Quectel WebUI" width="84" />
-  <h1>Quectel WebUI (QManager 5G V2)</h1>
-  <p>Giao diện quản trị modem 5G Quectel siêu nhẹ (~450 KB), mượt 60fps, mặc định Tiếng Việt + chuyển VI/EN tức thì</p>
+  <img src="public/favicon.svg" alt="Quectel 5G WebUI" width="84" />
+  <h1>Quectel 5G WebUI (Standalone)</h1>
+  <p>Hệ thống quản trị modem 5G Quectel <strong>độc lập 100%</strong> — chỉ 1 file thực thi ARMv7 duy nhất (~7.5 MB) tích hợp sẵn Web Server HTTPS, AT Broker & giao diện React siêu mượt</p>
 
-  ![React](https://img.shields.io/badge/React-19-61DAFB?style=flat-square)
-  ![Vite](https://img.shields.io/badge/Vite-6-646CFF?style=flat-square)
+  ![Go](https://img.shields.io/badge/Go-1.24%20Static%20ARMv7-00ADD8?style=flat-square)
+  ![React](https://img.shields.io/badge/React-19%20Embedded-61DAFB?style=flat-square)
   ![Tailwind](https://img.shields.io/badge/Tailwind-v4-06B6D4?style=flat-square)
   ![Platform](https://img.shields.io/badge/Quectel-RM502Q%20%7C%20RM520N-orange?style=flat-square)
 </div>
 
 ---
 
-> **Lưu ý:** Quectel WebUI là giao diện tĩnh siêu nhẹ viết mới hoàn toàn bằng **Vite + React + Tailwind CSS**, chạy trực tiếp trên nền tảng CGI `/cgi-bin/quecmanager/*` của [QManager-RM520N](https://github.com/dr-dolomite/QManager-RM520N).
+## Tại sao chọn bản Độc lập (Standalone)?
+
+- **100% Độc lập — Không phụ thuộc bất kỳ nguồn bên thứ 3 nào:** Không cần Entware (`/opt`), không cần `lighttpd`, không cần `jq`, không cần `curl`, không cần cài nền tảng web nào trước.
+- **Cài thẳng lên card mới tinh / card trắng không cần SIM hay Internet trên card:** Chỉ cần cắm USB ADB vào máy tính Windows, chạy **1 dòng lệnh** — xong trong **5 giây**, không cần khởi động lại card!
+- **Kiến trúc 1 file duy nhất (`qwebui-armv7` ~7.5 MB):** Toàn bộ backend Go (HTTP/HTTPS tự ký TLS, AT port broker trực tiếp `/dev/smd11`, bộ đo sóng/ping nền, SMS UCS2 Tiếng Việt, quản lý LAN IP/DNS/TTL/MTU, Cloudflare Speedtest) và frontend Vite + React đều được đóng gói vào **1 binary tĩnh duy nhất**.
+- **Siêu nhẹ & chuyển tab tức thì (0ms):** Tiêu thụ chỉ ~10–15 MB RAM, Keep-Alive + SWR cache giúp không treo trình duyệt trên CPU của modem.
+- **Tự bảo vệ WAN:** Tự động thêm luật tường lửa `QWEBUI_FW` chặn truy cập trái phép từ mạng di động (`rmnet+`), chỉ cho phép truy cập từ mạng LAN/USB/Ethernet.
 
 ---
 
-## Tính năng nổi bật
+## Tính năng đầy đủ
 
-- **Siêu nhẹ & không treo trình duyệt:** Tổng dung lượng bản build chỉ **~450 KB** (~125 KB gzip — nhẹ hơn **32 lần** bản Next.js gốc).
-- **Chuyển tab tức thì (0ms):** Keep-Alive + bộ nhớ đệm SWR tránh tranh cổng AT trên CPU đơn nhân của modem.
-- **Song ngữ VI / EN + Giao diện OLED Dark/Light + 5 màu nhấn** (Cyan, Indigo, Emerald, Amber, Signal Blue).
-- **Tổng quan trực quan:** Nhà mạng, 5G/4G, cột sóng 5 vạch, 4 thẻ KPI lớn (Sóng, Ping, Nhiệt độ/CPU/RAM, Lưu lượng), chi tiết trạm 4G LTE & 5G NR (RSRP/RSRQ/SINR, PCI, EARFCN, 4 ăng-ten), thanh Cộng gộp sóng mang (CA), Sparkline Ping & WAN IP/APN/DNS.
-- **Khóa Band & Khóa Trạm:** Khóa 4G LTE / 5G NSA / 5G SA + Band Failover; Khóa trạm LTE (tối đa 3 cell) & 5G SA + giữ khóa sau reboot + Tower Failover.
-- **Quét Trạm phát:** Quét toàn dải (`AT+QSCAN`) & trạm lân cận nhanh, hỗ trợ khóa trạm 1 chạm.
+- **Thiết lập mật khẩu lần đầu ngay trên Web:** Cài xong mở trình duyệt đặt mật khẩu quản trị ngay, có nút đổi mật khẩu Web & SSH và lệnh đặt lại mật khẩu qua ADB nếu quên.
+- **Song ngữ Tiếng Việt (mặc định) / English** + **OLED Dark / Crisp Light** + **5 màu chủ đạo**.
+- **Tổng quan trực quan:** Nhà mạng, 5G NSA/SA / 4G LTE, 5 vạch sóng, 4 thẻ KPI (Sóng, Ping, Nhiệt độ/CPU/RAM, Lưu lượng), chi tiết trạm 4G LTE & 5G NR (RSRP/RSRQ/SINR, PCI, EARFCN, 4 ăng-ten), Cộng gộp sóng mang (CA), Sparkline Ping, Lịch sử sóng, Sự kiện mạng & WAN IP/APN/DNS.
+- **Khóa Band & Khóa Trạm:** Khóa 4G LTE / 5G NSA / 5G SA + Band Failover; Khóa trạm LTE (tối đa 3 cell) & 5G SA + giữ khóa sau khi khởi động lại + Tower Failover.
+- **Quét Trạm phát:** Quét toàn dải (`AT+QSCAN`) & quét trạm lân cận nhanh (`AT+QENG`), hỗ trợ khóa trạm 1 chạm.
 - **Di động & SIM:** Chế độ mạng, 5G NSA/SA, khe SIM 1/2, CFUN/Chế độ máy bay, Roaming, quản lý APN, đọc/ghi IMEI, Kết nối lại sóng & Reboot.
-- **Tin nhắn SMS:** Hộp thư hội thoại, tìm kiếm, soạn/trả lời, xóa tin/hội thoại/tất cả, xem bộ nhớ SIM/Modem.
-- **IP Web, Mạng & DNS:** Đổi địa chỉ **IP LAN vào Web + Subnet**, đổi **Cổng HTTP/HTTPS**, trạng thái & giới hạn tốc độ Ethernet, thiết bị LAN, TTL/HL, MTU, Custom DNS (Cloudflare / Google / Quad9 / AdGuard).
-- **Công cụ & Bảo mật:** Đo tốc độ Ookla Speedtest, AT Terminal, Nhật ký hệ thống, **Đổi mật khẩu Web & SSH**, Thông tin thiết bị.
+- **Tin nhắn SMS:** Đọc/gửi SMS Tiếng Việt có dấu (UCS2 Unicode) & ASCII, xem theo hội thoại, tìm kiếm, xóa tin/hội thoại/tất cả, theo dõi bộ nhớ SIM/Modem.
+- **IP Web, Mạng & DNS:** Đổi **IP LAN vào Web + Subnet** (`/etc/data/mobileap_cfg.xml`), đổi **Cổng HTTP/HTTPS** tức thì, trạng thái & giới hạn tốc độ Ethernet (`ethtool`), danh sách thiết bị LAN, TTL/HL (`iptables`/`ip6tables`), MTU, Custom DNS (`dnsmasq` — Cloudflare / Google / Quad9 / AdGuard).
+- **Công cụ & Hệ thống:** Đo tốc độ tích hợp sẵn (Cloudflare Speedtest — không cần cài Ookla), AT Terminal trực tiếp, Nhật ký hệ thống, Đổi mật khẩu Web & SSH, Thông tin thiết bị.
 
 ---
 
-## Cài đặt nhanh qua ADB (Khuyên dùng — 1 lệnh Windows PowerShell)
+## Cài đặt nhanh qua ADB (Khuyên dùng — Cài cả card trắng lẫn card cũ!)
 
-Cắm cáp USB modem vào máy tính Windows (đã có `adb`), mở **PowerShell** và dán **1 dòng lệnh duy nhất**:
+Cắm cáp USB modem vào máy tính Windows (đảm bảo `adb devices` đã nhận card), mở **PowerShell** và dán **1 dòng lệnh duy nhất**:
 
 ```powershell
 irm https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install-adb.ps1 | iex
 ```
 
-### Trường hợp 1: Card đã có sẵn QManager
-- Chọn **`[1]`** → Máy tính tự tải bản Release mới nhất từ GitHub, kiểm tra **SHA-256**, đẩy qua `adb push`, giữ nguyên `cgi-bin`, tự sao lưu bản gốc tại `/usrdata/qmanager/www.orig` và khởi động lại `lighttpd` (mất ~5 giây, không cần khởi động lại card).
+1. Chọn **`[1]`** — Máy tính tự tải `qwebui-armv7` từ GitHub Releases, kiểm tra **SHA-256**, đẩy thẳng vào `/usrdata/qwebui/qwebui` qua ADB, tạo dịch vụ tự chạy `qwebui.service` (tự động tắt các web server cũ xung đột cổng 80/443 nếu có) và khởi chạy ngay lập tức!
+2. Mở trình duyệt vào **https://192.168.225.1/** *(chấp nhận chứng chỉ tự ký lần đầu)* → đặt mật khẩu quản trị lần đầu và sử dụng ngay!
 
-### Trường hợp 2: Card mới tinh **chưa có web / chưa cài QManager**
-1. Gắn **SIM có mạng** vào card (để card tải được Entware, `lighttpd`, `jq`, `qmanager_atd`), cắm USB và đảm bảo `adb devices` đã nhận card *(nếu card gốc nhà sản xuất chưa bật ADB thì bật qua cổng AT COM trước)*.
-2. Chạy đúng 1 lệnh PowerShell ở trên → chọn **`[2] Cai nen tang QManager goc`** *(hoặc chọn `[1]`, script cũng sẽ tự phát hiện card trắng và hỏi cài QManager trước)*.
-3. Đợi QManager cài xong và card tự khởi động lại (~1–2 phút), mở `https://192.168.225.1/` tạo mật khẩu lần đầu (hoặc chạy ngay bước 4).
-4. Chạy lại đúng lệnh PowerShell ở trên → chọn **`[1]`** để nạp giao diện siêu nhẹ **Quectel WebUI V2** (~5 giây là xong!).
+### Quên mật khẩu hoặc Gỡ cài đặt sạch qua ADB
 
----
-
-## Cách 2: Cài trực tiếp trong `adb shell` hoặc `SSH` (khi modem đang có mạng)
-
-Chạy ngay từ máy tính Windows qua `adb shell`:
-
-```powershell
-adb shell "PATH=/opt/bin:/usr/bin:/bin:/sbin:/usr/sbin; curl -fsSL -o /tmp/webui-install.sh https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install.sh && sh /tmp/webui-install.sh"
-```
-
-Hoặc khi đã vào sẵn trong **ADB shell / SSH** của modem:
-
-```sh
-curl -fsSL -o /tmp/webui-install.sh \
-  https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install.sh && \
-  sh /tmp/webui-install.sh
-```
-
-> **Nếu modem chỉ có `wget` mà chưa có `curl`:**
-> ```sh
-> wget -O /tmp/webui-install.sh \
->   https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install.sh && \
->   sh /tmp/webui-install.sh
-> ```
-
-Sau khi cài xong, mở trình duyệt vào **https://192.168.225.1/** (nhấn **`Ctrl + F5`** lần đầu để xóa cache cũ).
-
----
-
-## Khôi phục hoặc Gỡ cài đặt hoàn toàn qua ADB
-
-Mở **PowerShell** và chạy lại đúng 1 dòng lệnh:
-
-```powershell
-irm https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install-adb.ps1 | iex
-```
-
-- Chọn **`[3]`** — **Chỉ gỡ Quectel WebUI V2 → quay về giao diện QManager gốc** (giữ nguyên toàn bộ backend, cấu hình, mật khẩu).
-- Chọn **`[4]`** — **Gỡ sạch hoàn toàn QManager + Quectel WebUI khỏi card** (sử dụng kịch bản gỡ chuẩn 11 bước `uninstall_rm520n.sh`, hỏi xác nhận giữ hay xóa sạch `/etc/qmanager` `--purge`; Entware `/opt` luôn được giữ an toàn).
+Chạy lại đúng 1 lệnh PowerShell ở trên:
+- Chọn **`[2]`** — **Đặt lại mật khẩu quản trị Web** (xóa mật khẩu cũ để tạo lại mật khẩu mới trên trình duyệt).
+- Chọn **`[3]`** — **Gỡ cài đặt sạch hoàn toàn** (dừng & xóa `qwebui.service`, dọn sạch tường lửa `QWEBUI_FW`, dọn cấu hình DNS và xóa toàn bộ `/usrdata/qwebui`).
 
 Hoặc chạy trực tiếp bằng tham số dòng lệnh:
 
 ```powershell
-# Chỉ quay về QManager gốc
-powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action restore
+# Cài đặt / cập nhật trực tiếp
+powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action install
 
-# Gỡ sạch toàn bộ QManager + WebUI (giữ lại cấu hình /etc/qmanager)
+# Đặt lại mật khẩu Web
+powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action reset-password
+
+# Gỡ sạch hoàn toàn
 powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action uninstall
 
-# Gỡ sạch toàn bộ + xóa luôn mật khẩu & cấu hình (--purge)
-powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action uninstall -Purge
+# Kiểm tra trạng thái & RAM
+powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action status
 ```
+
+---
+
+## Cách 2: Cài trực tiếp trong SSH / ADB Shell (khi modem đã có mạng + `curl`/`wget`)
+
+```sh
+curl -fsSL -o /tmp/qwebui-install.sh \
+  https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install.sh && \
+  sh /tmp/qwebui-install.sh
+```
+
+Hỗ trợ cờ chạy nhanh: `--install`, `--reset-password`, `--uninstall`, `--status`.
 
 ---
 
 ## Dành cho nhà phát triển (Build cục bộ & Phát hành bản mới)
 
-### Build & đẩy trực tiếp bản cục bộ qua ADB (không cần GitHub)
+### Build toàn bộ (React + Go ARMv7) và đẩy thẳng lên modem qua ADB
+Yêu cầu: Node.js 20+ và Go 1.24+.
+
 ```powershell
-npm install
-npm run build
 powershell -ExecutionPolicy Bypass -File .\deploy.ps1
 ```
 
 ### Phát hành phiên bản mới lên GitHub Releases (Tự động qua GitHub Actions)
-Gắn tag `v*` và push — GitHub Actions (`.github/workflows/release.yml`) tự động build `quectel-webui.tar.gz` + `sha256sum.txt` và đăng lên Releases:
+Mỗi khi push lên `main` hoặc đẩy tag `v*`, GitHub Actions (`.github/workflows/release.yml`) sẽ tự động build giao diện, biên dịch chéo `qwebui-armv7` + `sha256sum.txt` và đăng lên Releases:
 
 ```powershell
 git add .
-git commit -m "Release v2.0.0"
+git commit -m "Release v2.0.0 standalone"
 git tag v2.0.0
 git push origin main --tags
 ```

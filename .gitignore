@@ -1,5 +1,7 @@
 node_modules/
 dist/
+build/
+server/web/
 .vite/
 *.local
 .env

@@ -100,7 +100,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <BrandMark size={32} />
             <div className="text-left">
               <div className="text-sm font-bold tracking-tight text-[var(--text-primary)] flex items-center gap-1.5 leading-none">
-                QManager
+                Quectel 5G
                 <span
                   className={`w-2 h-2 rounded-full ${
                     online ? "bg-emerald-400" : "bg-rose-400"

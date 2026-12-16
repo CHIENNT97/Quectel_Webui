@@ -11,6 +11,7 @@ interface AuthContextValue {
   attemptsRemaining: number | null;
   checkAuth: () => Promise<boolean>;
   login: (password: string) => Promise<LoginResponse>;
+  setup: (password: string, confirm: string, enforceStrong: boolean) => Promise<LoginResponse>;
   logout: () => Promise<void>;
 }
 
@@ -89,6 +90,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return resp;
   }, []);
 
+  const setup = useCallback(
+    async (password: string, confirm: string, enforceStrong: boolean): Promise<LoginResponse> => {
+      const resp = await apiPost<LoginResponse>(
+        CGI.authLogin,
+        { password, confirm, enforce_strong: enforceStrong },
+        { skipAuthRedirect: true, timeoutMs: 12000 },
+      );
+      if (resp.success) {
+        setAuthenticated(true);
+        setSetupRequired(false);
+        setRateLimited(false);
+        setRetryAfter(0);
+        setAttemptsRemaining(null);
+      }
+      return resp;
+    },
+    [],
+  );
+
   const logout = useCallback(async () => {
     try {
       await apiPost(CGI.authLogout, undefined, { skipAuthRedirect: true, timeoutMs: 6000 });
@@ -110,6 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         attemptsRemaining,
         checkAuth,
         login,
+        setup,
         logout,
       }}
     >
