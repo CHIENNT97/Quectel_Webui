@@ -112,7 +112,7 @@ adb shell "sh /tmp/qwebui-install.sh --status"
 Dùng khi card đã có mạng (SIM có data) và có `curl`. Dán vào PowerShell:
 
 ```powershell
-adb shell "PATH=/opt/bin:/usr/bin:/bin:/sbin:/usr/sbin; curl -fsSL -o /tmp/qwebui-install.sh https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install.sh && sh /tmp/qwebui-install.sh --install"
+adb shell -t -t "PATH=/opt/bin:/usr/bin:/bin:/sbin:/usr/sbin; curl -fsSL -o /tmp/qwebui-install.sh https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install.sh && sh /tmp/qwebui-install.sh"
 ```
 
 Nếu báo `curl: not found` hoặc lỗi SSL, card chưa có `curl` hoặc chưa có mạng. Dùng **Cách 1b** ở trên hoặc 1 dòng `irm ... | iex` ở đầu mục cài đặt.
