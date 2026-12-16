@@ -252,6 +252,7 @@ func main() {
 	modemApi := NewModemAPI(at, poller, store)
 	smsApi := NewSmsAPI(at, *dataDir)
 	toolsApi := NewToolsAPI(poller)
+	updateApi := NewUpdateAPI()
 
 	var srvMgr *ServerManager
 	netApi := NewNetworkAPI(store, func(hp, hsp int) {
@@ -301,7 +302,7 @@ func main() {
 
 	// Local Network, LAN IP, Web Port
 	mux.HandleFunc("/cgi-bin/quecmanager/network/lan_config.sh", auth.RequireAuth(netApi.HandleLanConfig))
-	mux.HandleFunc("/cgi-bin/quecmanager/system/update.sh", auth.RequireAuth(netApi.HandleRebootAck))
+	mux.HandleFunc("/cgi-bin/quecmanager/system/update.sh", auth.RequireAuth(updateApi.HandleUpdate))
 	mux.HandleFunc("/cgi-bin/quecmanager/system/web_port.sh", auth.RequireAuth(netApi.HandleWebPort))
 	mux.HandleFunc("/cgi-bin/quecmanager/network/ethernet.sh", auth.RequireAuth(netApi.HandleEthernet))
 	mux.HandleFunc("/cgi-bin/quecmanager/network/lan_devices.sh", auth.RequireAuth(netApi.HandleLanDevices))

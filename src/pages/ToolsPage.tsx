@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
+  CloudDownload,
   Copy,
   FileText,
   Gauge,
@@ -27,6 +28,7 @@ import type {
 } from "../types/api";
 import { Badge, Button, Card, Modal, SectionHeader, Skeleton } from "../components/ui";
 import { PasswordChangeForm } from "../components/PasswordForm";
+import { UpdateCard } from "../components/UpdateCard";
 
 const QUICK_AT = [
   "ATI",
@@ -50,7 +52,7 @@ export function ToolsPage({ embedded = false }: { embedded?: boolean }) {
   const { t, lang } = useI18n();
   const toast = useToast();
 
-  const [tab, setTab] = useState<"speed" | "at" | "logs" | "password" | "about">("speed");
+  const [tab, setTab] = useState<"speed" | "at" | "logs" | "password" | "update" | "about">("speed");
 
   // --- Speedtest ---
   const [stAvailable, setStAvailable] = useState<boolean | null>(null);
@@ -307,6 +309,11 @@ export function ToolsPage({ embedded = false }: { embedded?: boolean }) {
             id: "password" as const,
             label: lang === "vi" ? "Đổi mật khẩu" : "Passwords",
             icon: KeyRound,
+          },
+          {
+            id: "update" as const,
+            label: lang === "vi" ? "Cập nhật" : "Update",
+            icon: CloudDownload,
           },
           { id: "about" as const, label: t("tools.tabAbout"), icon: Info },
         ].map((item) => {
@@ -673,6 +680,9 @@ export function ToolsPage({ embedded = false }: { embedded?: boolean }) {
           </Card>
         </div>
       )}
+
+      {/* TAB 4.5: OTA Update */}
+      {tab === "update" && <UpdateCard />}
 
       {/* TAB 5: About Device */}
       {tab === "about" && (

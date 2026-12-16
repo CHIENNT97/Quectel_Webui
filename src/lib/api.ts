@@ -136,5 +136,6 @@ export const CGI = {
   logs: "/cgi-bin/quecmanager/system/logs.sh",
   about: "/cgi-bin/quecmanager/device/about.sh",
   webPort: "/cgi-bin/quecmanager/system/web_port.sh",
+  update: "/cgi-bin/quecmanager/system/update.sh",
   rebootAck: "/cgi-bin/quecmanager/system/update.sh?action=reboot_ack",
 } as const;
