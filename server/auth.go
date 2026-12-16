@@ -129,11 +129,7 @@ func (s *ConfigStore) Update(fn func(*AppConfig)) error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return writeFileDurable(s.path, b, 0600)
 }
 
 // --- Password Hashing (iterated salted SHA-256, zero external deps) ----------

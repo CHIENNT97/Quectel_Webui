@@ -42,8 +42,8 @@ func writeJSONStatus(w http.ResponseWriter, code int, v any) {
 func ensureSelfSignedCert(dataDir string) (certPath, keyPath string, err error) {
 	certPath = filepath.Join(dataDir, "cert.pem")
 	keyPath = filepath.Join(dataDir, "key.pem")
-	if _, e1 := os.Stat(certPath); e1 == nil {
-		if _, e2 := os.Stat(keyPath); e2 == nil {
+	if fileNonEmpty(certPath) && fileNonEmpty(keyPath) {
+		if _, e := tls.LoadX509KeyPair(certPath, keyPath); e == nil {
 			return certPath, keyPath, nil
 		}
 	}
@@ -91,10 +91,10 @@ func ensureSelfSignedCert(dataDir string) (certPath, keyPath string, err error) 
 	certOut := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: derBytes})
 	keyOut := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyBytes})
 
-	if err := os.WriteFile(certPath, certOut, 0644); err != nil {
+	if err := writeFileDurable(certPath, certOut, 0644); err != nil {
 		return "", "", err
 	}
-	if err := os.WriteFile(keyPath, keyOut, 0600); err != nil {
+	if err := writeFileDurable(keyPath, keyOut, 0600); err != nil {
 		return "", "", err
 	}
 	return certPath, keyPath, nil

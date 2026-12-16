@@ -63,7 +63,7 @@ func (s *SmsAPI) saveSentLocked() {
 	}
 	b, err := json.MarshalIndent(s.sentLog, "", "  ")
 	if err == nil {
-		_ = os.WriteFile(s.sentPath, b, 0600)
+		_ = writeFileDurable(s.sentPath, b, 0600)
 	}
 }
 

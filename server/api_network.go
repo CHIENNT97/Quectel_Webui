@@ -170,11 +170,7 @@ func updateMobileapXML(ip, mask, dhcpStart, dhcpEnd string) error {
 	txt = regexp.MustCompile(`<StartIP>[^<]*</StartIP>`).ReplaceAllString(txt, "<StartIP>"+dhcpStart+"</StartIP>")
 	txt = regexp.MustCompile(`<EndIP>[^<]*</EndIP>`).ReplaceAllString(txt, "<EndIP>"+dhcpEnd+"</EndIP>")
 
-	tmp := mobileapCfgPath + ".tmp"
-	if err := os.WriteFile(tmp, []byte(txt), 0644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, mobileapCfgPath)
+	return writeFileDurable(mobileapCfgPath, []byte(txt), 0644)
 }
 
 func isPrivateIPv4(ip net.IP, prefix int) bool {
@@ -536,7 +532,7 @@ func ApplyCustomDns(enabled, ignoreCarrier bool, servers []string) error {
 		txt += block.String()
 	}
 
-	if err := os.WriteFile(dnsmasqConfPath, []byte(txt), 0644); err != nil {
+	if err := writeFileDurable(dnsmasqConfPath, []byte(txt), 0644); err != nil {
 		return err
 	}
 	_ = exec.Command("killall", "-HUP", "dnsmasq").Run()
