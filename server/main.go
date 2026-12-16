@@ -208,10 +208,21 @@ func main() {
 	dataDir := flag.String("data", "/usrdata/qwebui", "Persistent config/certificate directory")
 	showVer := flag.Bool("version", false, "Print version and exit")
 	resetPwd := flag.Bool("reset-password", false, "Reset admin web password and exit")
+	atTest := flag.String("at-test", "", "Send a single AT command and print raw response")
 	flag.Parse()
 
 	if *showVer {
 		fmt.Println(appVersion)
+		return
+	}
+	if *atTest != "" {
+		b := NewATBroker()
+		out, err := b.Send(*atTest, 5*time.Second)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "AT ERROR: %v\nOUT: %s\n", err, out)
+			os.Exit(1)
+		}
+		fmt.Println(out)
 		return
 	}
 

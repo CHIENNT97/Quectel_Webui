@@ -239,13 +239,17 @@ func (p *Poller) Snapshot() ModemSnapshot {
 func (p *Poller) History() []SignalHistoryEntry {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	return append([]SignalHistoryEntry(nil), p.history...)
+	out := make([]SignalHistoryEntry, len(p.history))
+	copy(out, p.history)
+	return out
 }
 
 func (p *Poller) Events() []NetworkEvent {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	return append([]NetworkEvent(nil), p.events...)
+	out := make([]NetworkEvent, len(p.events))
+	copy(out, p.events)
+	return out
 }
 
 func (p *Poller) pushEventLocked(evType, msg, severity string) {
@@ -371,6 +375,7 @@ func (p *Poller) pollOnce() {
 	}
 
 	if errServing != nil {
+		addLog("WARN", "poller", fmt.Sprintf("AT poll failed: %v", errServing))
 		p.snap.ModemReachable = false
 		p.snap.SystemState = "degraded"
 		p.snap.Errors = []string{"modem_timeout"}
@@ -847,7 +852,8 @@ func parseQCAInfo(out string, lte LteBlock, nr NrBlock) ([]CarrierComponent, int
 	nrScc := 0
 	var detailParts []string
 
-	reBandNum := regexp.MustCompile(`(\d+)`)
+	reBandAfterWord := regexp.MustCompile(`BAND\s*(\d+)`)
+	reBandTrailing := regexp.MustCompile(`(\d+)$`)
 
 	for _, raw := range strings.Split(out, "\n") {
 		l := strings.TrimSpace(raw)
@@ -870,7 +876,9 @@ func parseQCAInfo(out string, lte LteBlock, nr NrBlock) ([]CarrierComponent, int
 		bandDesc := strings.ToUpper(parts[3])
 		isNr := strings.Contains(bandDesc, "NR5G") || strings.Contains(bandDesc, "NR ")
 		num := ""
-		if m := reBandNum.FindStringSubmatch(bandDesc); len(m) == 2 {
+		if m := reBandAfterWord.FindStringSubmatch(bandDesc); len(m) == 2 {
+			num = m[1]
+		} else if m := reBandTrailing.FindStringSubmatch(bandDesc); len(m) == 2 {
 			num = m[1]
 		}
 		bandLabel := bandDesc

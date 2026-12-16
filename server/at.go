@@ -13,7 +13,8 @@ import (
 )
 
 // ATBroker owns exclusive serialized access to the Quectel AT device (/dev/smd11).
-// Uses pure Linux termios syscalls — zero CGO, zero external dependencies.
+// Works cleanly on both Qualcomm SMD char devices (/dev/smd11, /dev/at_mdm0) and
+// standard USB serial TTYs (/dev/ttyUSB2) using pure Linux syscalls (zero CGO).
 type ATBroker struct {
 	mu      sync.Mutex
 	devPath string
@@ -23,6 +24,11 @@ type ATBroker struct {
 const (
 	ioctlTCGETS = 0x5401
 	ioctlTCSETS = 0x5402
+
+	pollIN   = 0x0001
+	pollERR  = 0x0008
+	pollHUP  = 0x0010
+	pollNVAL = 0x0020
 )
 
 type linuxTermios struct {
@@ -36,6 +42,38 @@ type linuxTermios struct {
 	Ospeed uint32
 }
 
+type linuxPollFd struct {
+	Fd      int32
+	Events  int16
+	Revents int16
+}
+
+func pollReadFd(fd int, timeoutMs int) (bool, error) {
+	pfd := linuxPollFd{
+		Fd:     int32(fd),
+		Events: pollIN,
+	}
+	r1, _, errno := syscall.Syscall(
+		syscall.SYS_POLL,
+		uintptr(unsafe.Pointer(&pfd)),
+		1,
+		uintptr(timeoutMs),
+	)
+	if errno != 0 {
+		if errno == syscall.EINTR {
+			return false, nil
+		}
+		return false, errno
+	}
+	if r1 == 0 {
+		return false, nil
+	}
+	if pfd.Revents&(pollERR|pollHUP|pollNVAL) != 0 && pfd.Revents&pollIN == 0 {
+		return false, fmt.Errorf("poll error revents=0x%x", pfd.Revents)
+	}
+	return pfd.Revents&pollIN != 0, nil
+}
+
 func NewATBroker() *ATBroker {
 	return &ATBroker{fd: -1}
 }
@@ -47,6 +85,7 @@ func (b *ATBroker) findDevice() string {
 	candidates := []string{
 		"/dev/smd11",
 		"/dev/smd7",
+		"/dev/at_mdm0",
 		"/dev/ttyUSB2",
 		"/dev/ttyUSB3",
 		"/dev/mhi_DUN",
@@ -66,21 +105,24 @@ func (b *ATBroker) openLocked() error {
 	if b.devPath == "" {
 		b.devPath = b.findDevice()
 	}
-	fd, err := syscall.Open(b.devPath, syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_NONBLOCK, 0)
+	// Note: Qualcomm SMD char devices (/dev/smd11) do NOT always support O_NONBLOCK
+	// cleanly in smd_pkt_read/write; we open normally with O_RDWR|O_NOCTTY and gate
+	// every read via Linux poll(2) so reads NEVER block past our deadline!
+	fd, err := syscall.Open(b.devPath, syscall.O_RDWR|syscall.O_NOCTTY, 0)
 	if err != nil {
 		return fmt.Errorf("open %s: %w", b.devPath, err)
 	}
 
-	// Put TTY/SMD port into raw mode if it supports termios (SMD char devs may return ENOTTY — that's fine)
+	// Put TTY ports into raw mode if supported (SMD char devices return ENOTTY — safely ignored)
 	var t linuxTermios
 	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), ioctlTCGETS, uintptr(unsafe.Pointer(&t))); errno == 0 {
-		t.Iflag &^= 0x0001 | 0x0002 | 0x0008 | 0x0020 | 0x0040 | 0x0080 | 0x0100 | 0x0400 // IGNBRK|BRKINT|PARMRK|ISTRIP|INLCR|IGNCR|ICRNL|IXON
-		t.Oflag &^= 0x0001                                                                 // OPOST
-		t.Lflag &^= 0x0008 | 0x0040 | 0x0002 | 0x0001 | 0x8000                             // ECHO|ECHONL|ICANON|ISIG|IEXTEN
-		t.Cflag &^= 0x0030 | 0x0100                                                        // CSIZE|PARENB
-		t.Cflag |= 0x0030 | 0x0080 | 0x0800                                                // CS8|CREAD|CLOCAL
-		t.Cc[6] = 0                                                                        // VMIN = 0
-		t.Cc[5] = 0                                                                        // VTIME = 0
+		t.Iflag &^= 0x0001 | 0x0002 | 0x0008 | 0x0020 | 0x0040 | 0x0080 | 0x0100 | 0x0400
+		t.Oflag &^= 0x0001
+		t.Lflag &^= 0x0008 | 0x0040 | 0x0002 | 0x0001 | 0x8000
+		t.Cflag &^= 0x0030 | 0x0100
+		t.Cflag |= 0x0030 | 0x0080 | 0x0800
+		t.Cc[6] = 1 // VMIN = 1
+		t.Cc[5] = 0 // VTIME = 0
 		syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), ioctlTCSETS, uintptr(unsafe.Pointer(&t)))
 	}
 
@@ -102,8 +144,12 @@ func (b *ATBroker) drainLocked() {
 	}
 	buf := make([]byte, 1024)
 	for i := 0; i < 16; i++ {
-		n, err := syscall.Read(b.fd, buf)
-		if n <= 0 || err != nil {
+		ready, err := pollReadFd(b.fd, 5)
+		if err != nil || !ready {
+			break
+		}
+		n, rerr := syscall.Read(b.fd, buf)
+		if n <= 0 || rerr != nil {
 			break
 		}
 	}
@@ -123,7 +169,7 @@ func (b *ATBroker) Send(cmd string, timeout time.Duration) (string, error) {
 
 	b.drainLocked()
 
-	payload := []byte(strings.TrimSpace(cmd) + "\r")
+	payload := []byte(strings.TrimSpace(cmd) + "\r\n")
 	if _, err := syscall.Write(b.fd, payload); err != nil {
 		b.closeLocked()
 		return "", fmt.Errorf("write %s: %w", cmd, err)
@@ -132,7 +178,7 @@ func (b *ATBroker) Send(cmd string, timeout time.Duration) (string, error) {
 	return b.readUntilDoneLocked(cmd, timeout)
 }
 
-// SendRawWithBody sends an AT command that waits for `> ` prompt (like AT+CMGS) and then sends body + Ctrl-Z.
+// SendSMSRaw sends an AT command that waits for `> ` prompt (like AT+CMGS) and then sends body + Ctrl-Z.
 func (b *ATBroker) SendSMSRaw(cmd string, body string, timeout time.Duration) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -145,7 +191,7 @@ func (b *ATBroker) SendSMSRaw(cmd string, body string, timeout time.Duration) (s
 	}
 	b.drainLocked()
 
-	if _, err := syscall.Write(b.fd, []byte(strings.TrimSpace(cmd)+"\r")); err != nil {
+	if _, err := syscall.Write(b.fd, []byte(strings.TrimSpace(cmd)+"\r\n")); err != nil {
 		b.closeLocked()
 		return "", err
 	}
@@ -156,6 +202,21 @@ func (b *ATBroker) SendSMSRaw(cmd string, body string, timeout time.Duration) (s
 	buf := make([]byte, 512)
 	gotPrompt := false
 	for time.Now().Before(promptDeadline) {
+		remMs := int(time.Until(promptDeadline).Milliseconds())
+		if remMs <= 0 {
+			break
+		}
+		if remMs > 200 {
+			remMs = 200
+		}
+		ready, perr := pollReadFd(b.fd, remMs)
+		if perr != nil {
+			b.closeLocked()
+			return "", perr
+		}
+		if !ready {
+			continue
+		}
 		n, err := syscall.Read(b.fd, buf)
 		if n > 0 {
 			acc.Write(buf[:n])
@@ -167,11 +228,10 @@ func (b *ATBroker) SendSMSRaw(cmd string, body string, timeout time.Duration) (s
 			if hasATError(s) {
 				return strings.TrimSpace(s), errors.New("modem rejected SMS prompt")
 			}
-		} else if err != nil && err != syscall.EAGAIN && err != syscall.EWOULDBLOCK {
+		} else if err != nil && err != syscall.EAGAIN && err != syscall.EWOULDBLOCK && err != syscall.EINTR {
 			b.closeLocked()
 			return "", err
 		}
-		time.Sleep(25 * time.Millisecond)
 	}
 
 	if !gotPrompt {
@@ -196,6 +256,21 @@ func (b *ATBroker) readUntilDoneLocked(cmd string, timeout time.Duration) (strin
 	buf := make([]byte, 2048)
 
 	for time.Now().Before(deadline) {
+		remMs := int(time.Until(deadline).Milliseconds())
+		if remMs <= 0 {
+			break
+		}
+		if remMs > 250 {
+			remMs = 250
+		}
+		ready, perr := pollReadFd(b.fd, remMs)
+		if perr != nil {
+			b.closeLocked()
+			return strings.TrimSpace(acc.String()), perr
+		}
+		if !ready {
+			continue
+		}
 		n, err := syscall.Read(b.fd, buf)
 		if n > 0 {
 			acc.Write(buf[:n])
@@ -209,11 +284,10 @@ func (b *ATBroker) readUntilDoneLocked(cmd string, timeout time.Duration) (strin
 			}
 			continue
 		}
-		if err != nil && err != syscall.EAGAIN && err != syscall.EWOULDBLOCK {
+		if err != nil && err != syscall.EAGAIN && err != syscall.EWOULDBLOCK && err != syscall.EINTR {
 			b.closeLocked()
 			return strings.TrimSpace(acc.String()), err
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 
 	out := cleanATOutput(acc.String(), cmd)

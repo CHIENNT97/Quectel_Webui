@@ -21,6 +21,11 @@ func newStaticHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := path.Clean("/" + r.URL.Path)
 
+		if strings.HasPrefix(p, "/cgi-bin/") {
+			writeJSONStatus(w, http.StatusNotFound, map[string]any{"success": false, "error": "not_found"})
+			return
+		}
+
 		// Serve static assets with immutable caching; index.html with no-cache
 		if strings.HasPrefix(p, "/assets/") {
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
