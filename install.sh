@@ -24,6 +24,7 @@ export PATH
 GITHUB_REPO="${WEBUI_REPO:-CHIENNT97/Quectel_Webui}"
 GITHUB_API="https://api.github.com/repos/${GITHUB_REPO}/releases"
 QMANAGER_INSTALLER_URL="https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/qmanager-installer.sh"
+QMANAGER_UNINSTALLER_URL="https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/scripts/uninstall_rm520n.sh"
 
 ARCHIVE_PATH="/tmp/quectel-webui.tar.gz"
 CHECKSUM_PATH="/tmp/quectel-webui_sha256sum.txt"
@@ -302,7 +303,46 @@ do_restore() {
 }
 
 # ==============================================================================
-# Action 3: Show Status
+# Action 3: Full Uninstall (QManager + Quectel WebUI)
+# ==============================================================================
+do_uninstall() {
+    check_root
+    check_platform
+    resolve_downloader || die "Khong tim thay curl hoac wget de tai script go cai dat."
+
+    _flags="--force"
+    if [ "$NON_INTERACTIVE" != "1" ]; then
+        printf "\n"
+        warn "Thao tac nay se GO SACH toan bo QManager + Quectel WebUI khoi card!"
+        warn "Entware (/opt) duoc giu nguyen."
+        printf "\n  Ban co chac chan muon go bo hoan toan khong? [y/N] "
+        read -r _ans
+        case "$_ans" in y|Y|yes|YES) ;; *) printf "\n  Da huy.\n\n"; return ;; esac
+
+        printf "  Xoa luon mat khau & cau hinh (/etc/qmanager --purge)? [y/N] "
+        read -r _pans
+        case "$_pans" in y|Y|yes|YES) _flags="--force --purge" ;; esac
+    else
+        [ "${PURGE_MODE:-0}" = "1" ] && _flags="--force --purge"
+    fi
+
+    step "Dang tai script go cai dat chuan (uninstall_rm520n.sh)..."
+    rm -f /tmp/uninstall_rm520n.sh
+    download_file "$QMANAGER_UNINSTALLER_URL" /tmp/uninstall_rm520n.sh || die "Tai uninstall_rm520n.sh that bai."
+    chmod +x /tmp/uninstall_rm520n.sh
+
+    step "Dang go cai dat QManager + Quectel WebUI..."
+    rm -rf "$WWW_ORIG" "$WWW_PREV" "$WWW_NEW" /usrdata/qmanager/www.v2
+    if command -v bash >/dev/null 2>&1; then
+        bash /tmp/uninstall_rm520n.sh $_flags
+    else
+        sh /tmp/uninstall_rm520n.sh $_flags
+    fi
+    rm -f /tmp/uninstall_rm520n.sh
+}
+
+# ==============================================================================
+# Action 4: Show Status
 # ==============================================================================
 do_status() {
     _ver=$(get_installed_version)
@@ -340,6 +380,7 @@ show_banner() {
 }
 
 NON_INTERACTIVE=0
+PURGE_MODE=0
 case "${1:-}" in
     --install|-i)
         NON_INTERACTIVE=1
@@ -347,10 +388,17 @@ case "${1:-}" in
         do_install
         exit 0
         ;;
-    --restore|-r|--uninstall)
+    --restore|-r)
         NON_INTERACTIVE=1
         show_banner
         do_restore
+        exit 0
+        ;;
+    --uninstall|-u)
+        NON_INTERACTIVE=1
+        [ "${2:-}" = "--purge" ] && PURGE_MODE=1
+        show_banner
+        do_uninstall
         exit 0
         ;;
     --status|-s)
@@ -364,8 +412,9 @@ show_banner
 do_status
 printf "  ${BOLD}Chon thao tac:${NC}\n"
 printf "    ${CYAN}[1]${NC} Cai dat / Cap nhat Quectel WebUI (moi nhat tu GitHub)\n"
-printf "    ${CYAN}[2]${NC} Khoi phuc giao dien QManager goc\n"
-printf "    ${CYAN}[3]${NC} Kiem tra trang thai\n"
+printf "    ${CYAN}[2]${NC} Chi go WebUI V2 -> quay ve giao dien QManager goc\n"
+printf "    ${YELLOW}[3]${NC} Go sach hoan toan QManager + WebUI khoi card\n"
+printf "    ${CYAN}[4]${NC} Kiem tra trang thai\n"
 printf "    ${CYAN}[0]${NC} Thoat\n\n"
 printf "  Nhap lua chon [1]: "
 read -r _choice
@@ -374,7 +423,8 @@ read -r _choice
 case "$_choice" in
     1) do_install ;;
     2) do_restore ;;
-    3) do_status ;;
+    3) do_uninstall ;;
+    4) do_status ;;
     0|q|Q) printf "\n  Tam biet!\n\n" ;;
     *) err "Lua chon khong hop le: $_choice"; exit 1 ;;
 esac

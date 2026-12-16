@@ -9,13 +9,16 @@
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action install
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action backend
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action restore
+#   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action uninstall
+#   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action uninstall -Purge
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action status
 #   powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Version v2.0.0
 # ==============================================================================
 
 param(
-    [ValidateSet("", "install", "backend", "restore", "status")]
+    [ValidateSet("", "install", "backend", "restore", "uninstall", "status")]
     [string]$Action = $(if ($env:WEBUI_ACTION) { $env:WEBUI_ACTION } else { "" }),
+    [switch]$Purge,
     [string]$Version = $env:WEBUI_VERSION,
     [string]$Repo = $(if ($env:WEBUI_REPO) { $env:WEBUI_REPO } else { "CHIENNT97/Quectel_Webui" })
 )
@@ -23,7 +26,8 @@ param(
 $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
-$QMANAGER_INSTALLER_URL = "https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/qmanager-installer.sh"
+$QMANAGER_INSTALLER_URL   = "https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/qmanager-installer.sh"
+$QMANAGER_UNINSTALLER_URL = "https://github.com/dr-dolomite/QManager-RM520N/raw/refs/heads/main/scripts/uninstall_rm520n.sh"
 
 function Write-Info($msg) { Write-Host "  *  $msg" -ForegroundColor Green }
 function Write-Warn($msg) { Write-Host "  !  $msg" -ForegroundColor Yellow }
@@ -315,22 +319,82 @@ fi
     Write-Host ""
 }
 
+function Invoke-FullUninstall([bool]$DoPurge = $false) {
+    Assert-AdbDevice
+
+    if (-not $Action) {
+        Write-Host ""
+        Write-Warn "Thao tac nay se GO SACH toan bo QManager + Quectel WebUI khoi card!"
+        Write-Warn "Cac dich vu web, CGI, daemon va lighttpd config cua QManager se bi xoa (Entware /opt duoc giu nguyen)."
+        $ok = Read-Host "  Ban co chac chan muon go bo hoan toan khong? [y/N]"
+        if ($ok -notmatch "^(y|yes)$") {
+            Write-Host "`n  Da huy go cai dat.`n"
+            return
+        }
+        $pAns = Read-Host "  Xoa luon mat khau & cau hinh (/etc/qmanager --purge)? [y/N]"
+        if ($pAns -match "^(y|yes)$") { $DoPurge = $true }
+    }
+
+    $tmpLocal = Join-Path $env:TEMP "uninstall_rm520n.sh"
+    Remove-Item -Force -ErrorAction SilentlyContinue $tmpLocal
+
+    try {
+        Write-Step "Dang tai script go cai dat chuan (uninstall_rm520n.sh)..."
+        $headers = @{ "User-Agent" = "Quectel-WebUI-ADB-Installer" }
+        Invoke-WebRequest -Uri $QMANAGER_UNINSTALLER_URL -OutFile $tmpLocal -Headers $headers -UseBasicParsing -TimeoutSec 60
+        $lf = ([System.IO.File]::ReadAllText($tmpLocal)) -replace "`r`n", "`n"
+        [System.IO.File]::WriteAllText($tmpLocal, $lf, (New-Object System.Text.UTF8Encoding($false)))
+        Write-Info "Da tai xong uninstall_rm520n.sh"
+
+        Write-Step "Day len card qua ADB va chay go cai dat..."
+        $prev = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        & adb push $tmpLocal /tmp/uninstall_rm520n.sh
+        $pushRc = $LASTEXITCODE
+        if ($pushRc -ne 0) {
+            $ErrorActionPreference = $prev
+            throw "adb push uninstall_rm520n.sh that bai."
+        }
+
+        $flags = "--force"
+        if ($DoPurge) { $flags = "--force --purge" }
+
+        # Remove our backup directory as well before running full QManager uninstall
+        $null = & adb shell "rm -rf /usrdata/qmanager/www.orig /usrdata/qmanager/www.prev /usrdata/qmanager/www.new /usrdata/qmanager/www.v2" 2>&1
+        & adb shell "chmod +x /tmp/uninstall_rm520n.sh && bash /tmp/uninstall_rm520n.sh $flags; rm -f /tmp/uninstall_rm520n.sh"
+        $rc = $LASTEXITCODE
+        $ErrorActionPreference = $prev
+
+        if ($rc -ne 0) {
+            Write-Warn "Script go ket thuc voi ma $rc (binh thuong neu card dang tu khoi dong lai)."
+        }
+
+        Write-Host ""
+        Write-Info "Da go cai dat hoan toan QManager + Quectel WebUI khoi card!"
+        Write-Host ""
+    } finally {
+        Remove-Item -Force -ErrorAction SilentlyContinue $tmpLocal
+    }
+}
+
 # --- Entrypoint (safe for both `irm ... | iex` and `.\install-adb.ps1`) ------
 function Start-WebuiAdbInstaller {
     Show-Banner
 
     try {
-        if ($Action -eq "install") { Invoke-WebuiInstall; return }
-        if ($Action -eq "backend") { Invoke-InstallQManagerBackend; return }
-        if ($Action -eq "restore") { Invoke-WebuiRestore; return }
-        if ($Action -eq "status")  { Invoke-WebuiStatus; return }
+        if ($Action -eq "install")   { Invoke-WebuiInstall; return }
+        if ($Action -eq "backend")   { Invoke-InstallQManagerBackend; return }
+        if ($Action -eq "restore")   { Invoke-WebuiRestore; return }
+        if ($Action -eq "uninstall") { Invoke-FullUninstall -DoPurge ([bool]$Purge); return }
+        if ($Action -eq "status")    { Invoke-WebuiStatus; return }
 
         Invoke-WebuiStatus
         Write-Host "  Chon thao tac (ADB):" -ForegroundColor White
         Write-Host "    [1] Cai dat / Cap nhat Quectel WebUI (moi nhat tu GitHub)" -ForegroundColor Cyan
         Write-Host "    [2] Cai nen tang QManager goc (cho card moi chua co web)" -ForegroundColor Cyan
-        Write-Host "    [3] Khoi phuc giao dien QManager goc" -ForegroundColor Cyan
-        Write-Host "    [4] Kiem tra trang thai" -ForegroundColor Cyan
+        Write-Host "    [3] Chi go WebUI V2 -> quay ve giao dien QManager goc" -ForegroundColor Cyan
+        Write-Host "    [4] Go sach hoan toan QManager + WebUI khoi card" -ForegroundColor Yellow
+        Write-Host "    [5] Kiem tra trang thai" -ForegroundColor Cyan
         Write-Host "    [0] Thoat" -ForegroundColor Cyan
         Write-Host ""
         $choice = Read-Host "  Nhap lua chon [1]"
@@ -340,7 +404,8 @@ function Start-WebuiAdbInstaller {
             "1" { Invoke-WebuiInstall }
             "2" { Invoke-InstallQManagerBackend }
             "3" { Invoke-WebuiRestore }
-            "4" { Invoke-WebuiStatus }
+            "4" { Invoke-FullUninstall -DoPurge $false }
+            "5" { Invoke-WebuiStatus }
             "0" { Write-Host "`n  Tam biet!`n" }
             default { Write-Err "Lua chon khong hop le: $choice" }
         }

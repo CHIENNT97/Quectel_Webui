@@ -76,18 +76,28 @@ Sau khi cài xong, mở trình duyệt vào **https://192.168.225.1/** (nhấn *
 
 ---
 
-## Khôi phục giao diện QManager gốc qua ADB
+## Khôi phục hoặc Gỡ cài đặt hoàn toàn qua ADB
 
-Mở **PowerShell** chạy lại lệnh cài ADB và chọn mục **`[2] Khoi phuc giao dien QManager goc`**:
+Mở **PowerShell** và chạy lại đúng 1 dòng lệnh:
 
 ```powershell
 irm https://raw.githubusercontent.com/CHIENNT97/Quectel_Webui/main/install-adb.ps1 | iex
 ```
 
-Hoặc chạy trực tiếp 1 dòng:
+- Chọn **`[3]`** — **Chỉ gỡ Quectel WebUI V2 → quay về giao diện QManager gốc** (giữ nguyên toàn bộ backend, cấu hình, mật khẩu).
+- Chọn **`[4]`** — **Gỡ sạch hoàn toàn QManager + Quectel WebUI khỏi card** (sử dụng kịch bản gỡ chuẩn 11 bước `uninstall_rm520n.sh`, hỏi xác nhận giữ hay xóa sạch `/etc/qmanager` `--purge`; Entware `/opt` luôn được giữ an toàn).
+
+Hoặc chạy trực tiếp bằng tham số dòng lệnh:
 
 ```powershell
-adb shell "set -e; WWW=/usrdata/qmanager/www; cp -a \$WWW.orig \$WWW.new; rm -rf \$WWW.new/cgi-bin; cp -a \$WWW/cgi-bin \$WWW.new/; mv \$WWW \$WWW.prev && mv \$WWW.new \$WWW && rm -rf \$WWW.prev && sync && systemctl restart lighttpd"
+# Chỉ quay về QManager gốc
+powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action restore
+
+# Gỡ sạch toàn bộ QManager + WebUI (giữ lại cấu hình /etc/qmanager)
+powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action uninstall
+
+# Gỡ sạch toàn bộ + xóa luôn mật khẩu & cấu hình (--purge)
+powershell -ExecutionPolicy Bypass -File .\install-adb.ps1 -Action uninstall -Purge
 ```
 
 ---
