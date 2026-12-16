@@ -100,19 +100,20 @@ type LteBlock struct {
 }
 
 type NrBlock struct {
-	State    string `json:"state"`
-	Band     string `json:"band"`
-	Arfcn    *int   `json:"arfcn"`
-	Pci      *int   `json:"pci"`
-	CellId   *int64 `json:"cell_id"`
-	EnodebId *int64 `json:"enodeb_id"`
-	SectorId *int64 `json:"sector_id"`
-	Tac      *int64 `json:"tac"`
-	Rsrp     *int   `json:"rsrp"`
-	Rsrq     *int   `json:"rsrq"`
-	Sinr     *int   `json:"sinr"`
-	Scs      *int   `json:"scs"`
-	Ta       *int   `json:"ta"`
+	State        string `json:"state"`
+	Band         string `json:"band"`
+	Arfcn        *int   `json:"arfcn"`
+	Bandwidth    *int   `json:"bandwidth,omitempty"`
+	Pci          *int   `json:"pci"`
+	CellId       *int64 `json:"cell_id"`
+	EnodebId     *int64 `json:"enodeb_id"`
+	SectorId     *int64 `json:"sector_id"`
+	Tac          *int64 `json:"tac"`
+	Rsrp         *int   `json:"rsrp"`
+	Rsrq         *int   `json:"rsrq"`
+	Sinr         *int   `json:"sinr"`
+	Scs          *int   `json:"scs"`
+	Ta           *int   `json:"ta"`
 }
 
 type DeviceBlock struct {
@@ -698,11 +699,21 @@ func decodeLteBwRb(rb int) int {
 }
 
 func decodeNrBwEnum(e int) int {
-	table := []int{5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 200, 400}
+	table := []int{5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100, 200, 400, 35, 45}
 	if e >= 0 && e < len(table) {
 		return table[e]
 	}
 	return 0
+}
+
+// decodeNrBwRel15 handles RM520N R01 firmware where AT+QCAINFO omits 70/90 MHz
+// (9=80, 10=100, 11=200, 12=400) while AT+QENG uses the standard table (12=100).
+func decodeNrBwRel15(e int) int {
+	table := []int{5, 10, 15, 20, 25, 30, 40, 50, 60, 80, 100, 200, 400}
+	if e >= 0 && e < len(table) {
+		return table[e]
+	}
+	return decodeNrBwEnum(e)
 }
 
 func decodeNrScsEnum(e int) *int {
@@ -798,6 +809,13 @@ func parseServingCell(out string) (LteBlock, NrBlock, string) {
 			if parts[8] != "" {
 				nr.Band = "N" + parts[8]
 			}
+			if len(parts) >= 10 {
+				if e := parseIntPtr(parts[9]); e != nil {
+					if mhz := decodeNrBwEnum(*e); mhz > 0 {
+						nr.Bandwidth = &mhz
+					}
+				}
+			}
 			if len(parts) >= 11 {
 				if e := parseIntPtr(parts[10]); e != nil {
 					nr.Scs = decodeNrScsEnum(*e)
@@ -821,6 +839,11 @@ func parseServingCell(out string) (LteBlock, NrBlock, string) {
 			nr.Arfcn = parseIntPtr(parts[9])
 			if parts[10] != "" {
 				nr.Band = "N" + parts[10]
+			}
+			if e := parseIntPtr(parts[11]); e != nil {
+				if mhz := decodeNrBwEnum(*e); mhz > 0 {
+					nr.Bandwidth = &mhz
+				}
 			}
 			nr.Rsrp = parseIntPtr(parts[12])
 			nr.Rsrq = parseIntPtr(parts[13])
@@ -892,20 +915,56 @@ func parseQCAInfo(out string, lte LteBlock, nr NrBlock) ([]CarrierComponent, int
 				bandLabel = "N" + num
 			}
 			bwMhz = decodeNrBwEnum(bwRaw)
-			if len(parts) >= 5 {
-				pci = parseIntPtr(parts[4])
+			// RM520N R01 firmware emits Rel-15 QCAINFO BW enum (10=100 MHz) while
+			// AT+QENG="servingcell" always emits the standard enum (12=100 MHz).
+			// When this carrier matches the serving NR cell, trust AT+QENG bandwidth.
+			matchesServingNr := (nr.Band != "" && nr.Band == bandLabel) ||
+				(nr.Arfcn != nil && earfcn != nil && *nr.Arfcn == *earfcn)
+			if matchesServingNr && nr.Bandwidth != nil && *nr.Bandwidth > 0 {
+				bwMhz = *nr.Bandwidth
+			} else if nr.Bandwidth != nil && *nr.Bandwidth == 100 && bwRaw == 10 {
+				bwMhz = decodeNrBwRel15(bwRaw)
 			}
-			if len(parts) >= 6 {
-				rsrp = parseIntPtr(parts[5])
+			if len(parts) >= 10 {
+				// Long form NR SCC: state, pci, ul_cfg, ul_bw, ul_arfcn, rsrp, rsrq, snr*100
+				pci = parseIntPtr(parts[5])
+				rsrp = parseIntPtr(parts[9])
+				if len(parts) >= 11 {
+					rsrq = parseIntPtr(parts[10])
+				}
+				if len(parts) >= 12 {
+					if s := parseIntPtr(parts[11]); s != nil && *s != -32768 {
+						if *s > 50 || *s < -50 {
+							v := *s / 100
+							sinr = &v
+						} else {
+							sinr = s
+						}
+					}
+				}
+			} else {
+				if len(parts) >= 5 {
+					pci = parseIntPtr(parts[4])
+				}
+				if len(parts) >= 6 {
+					rsrp = parseIntPtr(parts[5])
+				}
+				if len(parts) >= 7 {
+					rsrq = parseIntPtr(parts[6])
+				}
+				if len(parts) >= 8 {
+					if s := parseIntPtr(parts[7]); s != nil && *s != -32768 {
+						if *s > 50 || *s < -50 {
+							v := *s / 100
+							sinr = &v
+						} else {
+							sinr = s
+						}
+					}
+				}
 			}
-			if len(parts) >= 7 {
-				rsrq = parseIntPtr(parts[6])
-			}
-			if len(parts) >= 8 {
-				sinr = parseIntPtr(parts[7])
-			}
-			// Fill from NR serving cell if QCAINFO omitted signal on NR SCC (common on RM502Q!)
-			if rsrp == nil && nr.Band == bandLabel {
+			// Fill from NR serving cell if QCAINFO omitted signal on NR SCC (common on RM502Q & RM520N)
+			if rsrp == nil && matchesServingNr {
 				rsrp = nr.Rsrp
 				rsrq = nr.Rsrq
 				sinr = nr.Sinr
