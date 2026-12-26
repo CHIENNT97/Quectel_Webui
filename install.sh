@@ -271,6 +271,12 @@ do_uninstall() {
             "$_bin" -D INPUT -j QWEBUI_FW 2>/dev/null || true
             "$_bin" -F QWEBUI_FW 2>/dev/null || true
             "$_bin" -X QWEBUI_FW 2>/dev/null || true
+            for _ch in QWEBUI_TTL QWEBUI_HL; do
+                "$_bin" -t mangle -D POSTROUTING ! -o lo -j "$_ch" 2>/dev/null || true
+                "$_bin" -t mangle -D PREROUTING ! -i lo -j "$_ch" 2>/dev/null || true
+                "$_bin" -t mangle -F "$_ch" 2>/dev/null || true
+                "$_bin" -t mangle -X "$_ch" 2>/dev/null || true
+            done
         fi
     done
 

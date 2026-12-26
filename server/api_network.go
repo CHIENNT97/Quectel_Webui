@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -370,36 +371,171 @@ func (n *NetworkAPI) HandleLanDevices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{"success": true, "devices": devices})
 }
 
-// --- TTL / Hop Limit (iptables / ip6tables mangle) ---------------------------
+// --- TTL / Hop Limit (iptables / ip6tables mangle — all interfaces) ----------
+
+const (
+	ttlChainV4 = "QWEBUI_TTL"
+	ttlChainV6 = "QWEBUI_HL"
+)
+
+var (
+	ttlMu         sync.Mutex
+	hlUnsupported bool
+)
 
 func ApplyTtlRules(ttl, hl int) error {
-	// Clear previous qwebui rules (ignore errors if absent)
-	for _, iface := range []string{"rmnet_data0", "rmnet_ipa0"} {
-		for i := 0; i < 3; i++ {
-			if exec.Command("iptables", "-t", "mangle", "-D", "POSTROUTING", "-o", iface, "-m", "comment", "--comment", "qwebui_ttl", "-j", "TTL", "--ttl-set", strconv.Itoa(ttl)).Run() != nil {
-				break
+	ttlMu.Lock()
+	defer ttlMu.Unlock()
+	hlUnsupported = false
+	return applyTtlRulesLocked(ttl, hl)
+}
+
+// EnsureTtlRules verifies that active TTL/HL mangle rules are still installed
+// (e.g. after QCMAP / cellular / USB / Ethernet interface resets) and re-applies
+// them if missing.
+func EnsureTtlRules(ttl, hl int) {
+	if ttl <= 0 && hl <= 0 {
+		return
+	}
+	ttlMu.Lock()
+	defer ttlMu.Unlock()
+
+	needReapply := false
+	if ttl > 0 {
+		if _, err := exec.LookPath("iptables"); err == nil {
+			ttlStr := strconv.Itoa(ttl)
+			if exec.Command("iptables", "-t", "mangle", "-C", "POSTROUTING", "!", "-o", "lo", "-j", ttlChainV4).Run() != nil ||
+				exec.Command("iptables", "-t", "mangle", "-C", "PREROUTING", "!", "-i", "lo", "-j", ttlChainV4).Run() != nil ||
+				exec.Command("iptables", "-t", "mangle", "-C", ttlChainV4, "-j", "TTL", "--ttl-set", ttlStr).Run() != nil {
+				needReapply = true
 			}
 		}
 	}
-	// Clean any old qwebui_ttl rules regardless of value
-	cleanIptablesByComment("iptables", "qwebui_ttl")
-	cleanIptablesByComment("ip6tables", "qwebui_hl")
-
-	if ttl > 0 {
-		for _, iface := range []string{"rmnet_data0", "rmnet_ipa0"} {
-			_ = exec.Command("iptables", "-t", "mangle", "-A", "POSTROUTING", "-o", iface, "-m", "comment", "--comment", "qwebui_ttl", "-j", "TTL", "--ttl-set", strconv.Itoa(ttl)).Run()
+	if hl > 0 && !hlUnsupported {
+		if _, err := exec.LookPath("ip6tables"); err == nil {
+			hlStr := strconv.Itoa(hl)
+			if exec.Command("ip6tables", "-t", "mangle", "-C", "POSTROUTING", "!", "-o", "lo", "-j", ttlChainV6).Run() != nil ||
+				exec.Command("ip6tables", "-t", "mangle", "-C", "PREROUTING", "!", "-i", "lo", "-j", ttlChainV6).Run() != nil ||
+				exec.Command("ip6tables", "-t", "mangle", "-C", ttlChainV6, "-j", "HL", "--hl-set", hlStr).Run() != nil {
+				needReapply = true
+			}
 		}
 	}
-	if hl > 0 {
-		for _, iface := range []string{"rmnet_data0", "rmnet_ipa0"} {
-			_ = exec.Command("ip6tables", "-t", "mangle", "-A", "POSTROUTING", "-o", iface, "-m", "comment", "--comment", "qwebui_hl", "-j", "HL", "--hl-set", strconv.Itoa(hl)).Run()
+
+	if needReapply {
+		if err := applyTtlRulesLocked(ttl, hl); err != nil {
+			addLog("WARN", "ttl", "Failed to restore TTL/HL rules: "+err.Error())
+		} else {
+			addLog("INFO", "ttl", fmt.Sprintf("Restored TTL=%d HL=%d across all interfaces", ttl, hl))
 		}
+	}
+}
+
+func applyTtlRulesLocked(ttl, hl int) error {
+	// Best-effort load netfilter TTL/HL modules if not built into kernel
+	if ttl > 0 || hl > 0 {
+		if _, err := exec.LookPath("modprobe"); err == nil {
+			for _, mod := range []string{"xt_HL", "ipt_TTL", "ip6t_HL"} {
+				_ = exec.Command("modprobe", mod).Run()
+			}
+		}
+	}
+
+	// Clean any legacy comment-based rules from older versions
+	cleanIptablesByComment("iptables", "POSTROUTING", "qwebui_ttl")
+	cleanIptablesByComment("iptables", "PREROUTING", "qwebui_ttl")
+	cleanIptablesByComment("ip6tables", "POSTROUTING", "qwebui_hl")
+	cleanIptablesByComment("ip6tables", "PREROUTING", "qwebui_hl")
+
+	var v4Err, v6Err error
+
+	// IPv4 TTL across all non-loopback interfaces (WAN rmnet*, LAN bridge0, eth0, usb0, wlan0, ...)
+	if _, err := exec.LookPath("iptables"); err == nil {
+		cleanMangleChain("iptables", ttlChainV4, ttl == 0)
+		if ttl > 0 {
+			v4Err = installMangleTtlChain("iptables", ttlChainV4, "TTL", "--ttl-set", ttl)
+		}
+	} else if ttl > 0 {
+		v4Err = fmt.Errorf("iptables not found")
+	}
+
+	// Set kernel default IPv4 TTL for locally originated packets (best-effort)
+	if ttl > 0 {
+		_ = os.WriteFile("/proc/sys/net/ipv4/ip_default_ttl", []byte(strconv.Itoa(ttl)+"\n"), 0644)
+	} else {
+		_ = os.WriteFile("/proc/sys/net/ipv4/ip_default_ttl", []byte("64\n"), 0644)
+	}
+
+	// IPv6 Hop Limit across all non-loopback interfaces
+	if _, err := exec.LookPath("ip6tables"); err == nil {
+		cleanMangleChain("ip6tables", ttlChainV6, hl == 0)
+		if hl > 0 {
+			v6Err = installMangleTtlChain("ip6tables", ttlChainV6, "HL", "--hl-set", hl)
+			if v6Err != nil {
+				hlUnsupported = true
+				addLog("WARN", "ttl", "IPv6 HL rule failed (kernel may lack ip6t_HL): "+v6Err.Error())
+			}
+		}
+	} else if hl > 0 {
+		hlUnsupported = true
+		v6Err = fmt.Errorf("ip6tables not found")
+	}
+
+	if v4Err != nil {
+		return v4Err
+	}
+	// If only IPv6 HL was requested (ttl == 0) and it failed, report the error
+	if ttl == 0 && hl > 0 && v6Err != nil {
+		return v6Err
 	}
 	return nil
 }
 
-func cleanIptablesByComment(bin, tag string) {
-	out, err := exec.Command(bin, "-t", "mangle", "-S", "POSTROUTING").CombinedOutput()
+func cleanMangleChain(bin, chain string, deleteChain bool) {
+	for _, hook := range []struct {
+		name string
+		flag string
+	}{
+		{"POSTROUTING", "-o"},
+		{"PREROUTING", "-i"},
+	} {
+		// Remove both "! -o/i lo" and bare "-j chain" jumps if any exist
+		for i := 0; i < 8; i++ {
+			if exec.Command(bin, "-t", "mangle", "-D", hook.name, "!", hook.flag, "lo", "-j", chain).Run() != nil {
+				break
+			}
+		}
+		for i := 0; i < 8; i++ {
+			if exec.Command(bin, "-t", "mangle", "-D", hook.name, "-j", chain).Run() != nil {
+				break
+			}
+		}
+	}
+	_ = exec.Command(bin, "-t", "mangle", "-F", chain).Run()
+	if deleteChain {
+		_ = exec.Command(bin, "-t", "mangle", "-X", chain).Run()
+	}
+}
+
+func installMangleTtlChain(bin, chain, target, flag string, val int) error {
+	_ = exec.Command(bin, "-t", "mangle", "-N", chain).Run()
+	_ = exec.Command(bin, "-t", "mangle", "-F", chain).Run()
+
+	valStr := strconv.Itoa(val)
+	if out, err := exec.Command(bin, "-t", "mangle", "-A", chain, "-j", target, flag, valStr).CombinedOutput(); err != nil {
+		return fmt.Errorf("%s %s failed: %s", bin, target, strings.TrimSpace(string(out)))
+	}
+	if out, err := exec.Command(bin, "-t", "mangle", "-I", "POSTROUTING", "1", "!", "-o", "lo", "-j", chain).CombinedOutput(); err != nil {
+		return fmt.Errorf("%s POSTROUTING hook failed: %s", bin, strings.TrimSpace(string(out)))
+	}
+	if out, err := exec.Command(bin, "-t", "mangle", "-I", "PREROUTING", "1", "!", "-i", "lo", "-j", chain).CombinedOutput(); err != nil {
+		return fmt.Errorf("%s PREROUTING hook failed: %s", bin, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+func cleanIptablesByComment(bin, hook, tag string) {
+	out, err := exec.Command(bin, "-t", "mangle", "-S", hook).CombinedOutput()
 	if err != nil {
 		return
 	}
@@ -429,13 +565,17 @@ func (n *NetworkAPI) HandleTtl(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, map[string]any{"success": false, "error": "invalid_range"})
 			return
 		}
-		_ = ApplyTtlRules(body.Ttl, body.Hl)
+		if err := ApplyTtlRules(body.Ttl, body.Hl); err != nil {
+			addLog("ERROR", "ttl", fmt.Sprintf("Failed to apply TTL=%d HL=%d: %v", body.Ttl, body.Hl, err))
+			writeJSON(w, map[string]any{"success": false, "error": "ttl_apply_failed", "detail": err.Error()})
+			return
+		}
 		_ = n.store.Update(func(c *AppConfig) {
 			c.TtlEnabled = body.Ttl > 0 || body.Hl > 0
 			c.TtlValue = body.Ttl
 			c.HlValue = body.Hl
 		})
-		addLog("INFO", "ttl", fmt.Sprintf("Applied TTL=%d HL=%d", body.Ttl, body.Hl))
+		addLog("INFO", "ttl", fmt.Sprintf("Applied TTL=%d HL=%d across all interfaces", body.Ttl, body.Hl))
 		writeJSON(w, map[string]any{"success": true})
 		return
 	}

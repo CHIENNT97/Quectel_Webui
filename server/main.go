@@ -333,6 +333,16 @@ func main() {
 	go func() {
 		time.Sleep(4 * time.Second)
 		applyBootPersistence(store, at)
+
+		// Periodically re-verify TTL/HL mangle rules in case QCMAP/interface resets flush them
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			c := store.Get()
+			if c.TtlEnabled && (c.TtlValue > 0 || c.HlValue > 0) {
+				EnsureTtlRules(c.TtlValue, c.HlValue)
+			}
+		}
 	}()
 
 	sigCh := make(chan os.Signal, 1)

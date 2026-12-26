@@ -1,4 +1,4 @@
-# ==============================================================================
+﻿# ==============================================================================
 # Quectel 5G Standalone WebUI (qwebui) — Windows ADB 1-Line Installer
 # 100% Independent Single ARMv7 Binary — Zero Entware / lighttpd / QManager needed!
 # https://github.com/CHIENNT97/Quectel_Webui
@@ -354,12 +354,18 @@ sync
 [ "$RW_REMOUNTED" = "1" ] && mount -o remount,ro / 2>/dev/null
 systemctl daemon-reload 2>/dev/null || true
 
-# Clean QWEBUI_FW iptables chains if present
+# Clean QWEBUI_FW and QWEBUI_TTL/QWEBUI_HL iptables chains if present
 for bin in iptables ip6tables; do
   if command -v "$bin" >/dev/null 2>&1; then
     "$bin" -D INPUT -j QWEBUI_FW 2>/dev/null || true
     "$bin" -F QWEBUI_FW 2>/dev/null || true
     "$bin" -X QWEBUI_FW 2>/dev/null || true
+    for ch in QWEBUI_TTL QWEBUI_HL; do
+      "$bin" -t mangle -D POSTROUTING ! -o lo -j "$ch" 2>/dev/null || true
+      "$bin" -t mangle -D PREROUTING ! -i lo -j "$ch" 2>/dev/null || true
+      "$bin" -t mangle -F "$ch" 2>/dev/null || true
+      "$bin" -t mangle -X "$ch" 2>/dev/null || true
+    done
   fi
 done
 
