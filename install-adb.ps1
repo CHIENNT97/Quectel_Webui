@@ -1,4 +1,4 @@
-﻿# ==============================================================================
+# ==============================================================================
 # Quectel 5G Standalone WebUI (qwebui) — Windows ADB 1-Line Installer
 # 100% Independent Single ARMv7 Binary — Zero Entware / lighttpd / QManager needed!
 # https://github.com/CHIENNT97/Quectel_Webui
