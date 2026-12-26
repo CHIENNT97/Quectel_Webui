@@ -11,7 +11,7 @@ on:
       version:
         description: "Release tag (e.g. v2.0.0 or latest)"
         required: true
-        default: "v2.0.0"
+        default: "v2.0.1"
 
 permissions:
   contents: write
@@ -37,7 +37,7 @@ jobs:
             BUILD_VER="${TAG}"
           else
             TAG="latest"
-            BUILD_VER="v2.0.0-${SHORT_SHA}"
+            BUILD_VER="v2.0.1-${SHORT_SHA}"
           fi
           echo "name=${TAG}" >> "$GITHUB_OUTPUT"
           echo "build_ver=${BUILD_VER}" >> "$GITHUB_OUTPUT"
