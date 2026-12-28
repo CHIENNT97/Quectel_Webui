@@ -40,10 +40,12 @@ interface ThemeContextValue {
   mode: ThemeMode;
   accent: AccentId;
   background: BackgroundId;
+  uiOpacity: number;
   setMode: (mode: ThemeMode) => void;
   toggleMode: () => void;
   setAccent: (accent: AccentId) => void;
   setBackground: (bg: BackgroundId) => void;
+  setUiOpacity: (pct: number) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -76,10 +78,24 @@ function readInitialBackground(): BackgroundId {
   return "5g";
 }
 
+function readInitialUiOpacity(): number {
+  try {
+    const raw = localStorage.getItem("qmv2_ui_opacity");
+    if (raw !== null) {
+      const n = Number(raw);
+      if (Number.isFinite(n) && n >= 25 && n <= 100) return Math.round(n);
+    }
+  } catch {
+    /* ignore */
+  }
+  return 78;
+}
+
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(readInitialMode);
   const [accent, setAccentState] = useState<AccentId>(readInitialAccent);
   const [background, setBackgroundState] = useState<BackgroundId>(readInitialBackground);
+  const [uiOpacity, setUiOpacityState] = useState<number>(readInitialUiOpacity);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -112,14 +128,41 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [background]);
 
+  useEffect(() => {
+    const clamped = Math.max(25, Math.min(100, Math.round(uiOpacity)));
+    const a = clamped / 100;
+    const root = document.documentElement;
+    root.style.setProperty("--ui-opacity", a.toFixed(2));
+    root.style.setProperty("--ui-hover-opacity", Math.min(1, a + 0.08).toFixed(2));
+    root.style.setProperty("--ui-input-opacity", Math.min(1, a + 0.14).toFixed(2));
+    root.style.setProperty("--ui-header-opacity", Math.min(1, a + 0.16).toFixed(2));
+    try {
+      localStorage.setItem("qmv2_ui_opacity", String(clamped));
+    } catch {
+      /* ignore */
+    }
+  }, [uiOpacity]);
+
   const setMode = (m: ThemeMode) => setModeState(m);
   const toggleMode = () => setModeState((prev) => (prev === "dark" ? "light" : "dark"));
   const setAccent = (a: AccentId) => setAccentState(a);
   const setBackground = (b: BackgroundId) => setBackgroundState(b);
+  const setUiOpacity = (pct: number) =>
+    setUiOpacityState(Math.max(25, Math.min(100, Math.round(pct))));
 
   return (
     <ThemeContext.Provider
-      value={{ mode, accent, background, setMode, toggleMode, setAccent, setBackground }}
+      value={{
+        mode,
+        accent,
+        background,
+        uiOpacity,
+        setMode,
+        toggleMode,
+        setAccent,
+        setBackground,
+        setUiOpacity,
+      }}
     >
       {children}
     </ThemeContext.Provider>

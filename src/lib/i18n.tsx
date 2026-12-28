@@ -47,6 +47,7 @@ const vi = {
   "theme.light": "Giao diện Sáng",
   "theme.accent": "Màu chủ đạo",
   "theme.background": "Hình nền",
+  "theme.uiOpacity": "Độ đậm nền UI",
   "theme.language": "Ngôn ngữ",
 
   // Signal Quality
@@ -339,6 +340,7 @@ const en: Record<I18nKey, string> = {
   "theme.light": "Light Mode",
   "theme.accent": "Accent Color",
   "theme.background": "Background",
+  "theme.uiOpacity": "UI Opacity",
   "theme.language": "Language",
 
   "sig.excellent": "Excellent",

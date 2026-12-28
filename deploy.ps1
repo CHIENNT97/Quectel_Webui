@@ -2,7 +2,7 @@
 # Quectel 5G Standalone WebUI — Local Build (Vite + Go ARMv7) & ADB Deploy
 # ==============================================================================
 param(
-    [string]$Version = "v2.0.4-local",
+    [string]$Version = "v2.0.5-local",
     [string]$GoExe = "go",
     [switch]$BuildOnly
 )

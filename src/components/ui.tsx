@@ -286,7 +286,16 @@ export function Modal({
 }
 
 export function ThemeControls({ compact = false }: { compact?: boolean }) {
-  const { mode, toggleMode, accent, setAccent, background, setBackground } = useTheme();
+  const {
+    mode,
+    toggleMode,
+    accent,
+    setAccent,
+    background,
+    setBackground,
+    uiOpacity,
+    setUiOpacity,
+  } = useTheme();
   const { lang, toggleLang, t } = useI18n();
   const [open, setOpen] = useState(false);
   const popRef = useRef<HTMLDivElement>(null);
@@ -372,6 +381,41 @@ export function ThemeControls({ compact = false }: { compact?: boolean }) {
                   </button>
                 );
               })}
+            </div>
+
+            <div className="my-2 border-t border-[var(--border-subtle)]" />
+
+            <div className="px-2 py-1">
+              <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <span>{t("theme.uiOpacity")}</span>
+                <span className="font-mono-num text-[var(--accent-bright)]">{uiOpacity}%</span>
+              </div>
+              <input
+                type="range"
+                min={25}
+                max={100}
+                step={5}
+                value={uiOpacity}
+                onChange={(e) => setUiOpacity(Number(e.target.value))}
+                aria-label={t("theme.uiOpacity")}
+                className="w-full mt-1.5 h-1.5 rounded-lg cursor-pointer accent-[var(--accent)]"
+              />
+              <div className="mt-1.5 flex items-center justify-between gap-1">
+                {[35, 65, 80, 100].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setUiOpacity(v)}
+                    className={`flex-1 py-0.5 rounded text-[10px] font-mono-num cursor-pointer transition-colors ${
+                      uiOpacity === v
+                        ? "bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold"
+                        : "bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {v}%
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="my-2 border-t border-[var(--border-subtle)]" />
