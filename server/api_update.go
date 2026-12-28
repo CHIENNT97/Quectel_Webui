@@ -104,6 +104,7 @@ func (u *UpdateAPI) fetchLatestRelease() (*UpdateCheckInfo, error) {
 	}
 	req.Header.Set("User-Agent", "Quectel-WebUI/"+appVersion)
 	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Cache-Control", "no-cache")
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -121,9 +122,11 @@ func (u *UpdateAPI) fetchLatestRelease() (*UpdateCheckInfo, error) {
 		PublishedAt string `json:"published_at"`
 		Body        string `json:"body"`
 		Assets      []struct {
+			ID                 int64  `json:"id"`
 			Name               string `json:"name"`
 			Size               int64  `json:"size"`
 			UpdatedAt          string `json:"updated_at"`
+			Digest             string `json:"digest"`
 			BrowserDownloadURL string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
@@ -135,16 +138,23 @@ func (u *UpdateAPI) fetchLatestRelease() (*UpdateCheckInfo, error) {
 	}
 
 	rel := releases[0]
-	var binURL, shaURL, binUpdated string
+	var binURL, shaURL, binUpdated, binDigest string
 	var binSize int64
 	for _, a := range rel.Assets {
 		switch a.Name {
 		case "qwebui-armv7":
 			binURL = a.BrowserDownloadURL
+			if a.ID > 0 && binURL != "" {
+				binURL = fmt.Sprintf("%s?v=%d", binURL, a.ID)
+			}
 			binSize = a.Size
 			binUpdated = a.UpdatedAt
+			binDigest = strings.TrimSpace(a.Digest)
 		case "sha256sum.txt":
 			shaURL = a.BrowserDownloadURL
+			if a.ID > 0 && shaURL != "" {
+				shaURL = fmt.Sprintf("%s?v=%d", shaURL, a.ID)
+			}
 		}
 	}
 	if binURL == "" {
@@ -156,9 +166,16 @@ func (u *UpdateAPI) fetchLatestRelease() (*UpdateCheckInfo, error) {
 	}
 
 	remoteSha := ""
-	if shaURL != "" {
+	if strings.HasPrefix(strings.ToLower(binDigest), "sha256:") {
+		h := strings.ToLower(strings.TrimPrefix(strings.ToLower(binDigest), "sha256:"))
+		if len(h) == 64 {
+			remoteSha = h
+		}
+	}
+	if remoteSha == "" && shaURL != "" {
 		sreq, _ := http.NewRequest(http.MethodGet, shaURL, nil)
 		sreq.Header.Set("User-Agent", "Quectel-WebUI/"+appVersion)
+		sreq.Header.Set("Cache-Control", "no-cache")
 		if sresp, err := client.Do(sreq); err == nil {
 			defer sresp.Body.Close()
 			if sresp.StatusCode == http.StatusOK {
@@ -329,23 +346,39 @@ func (u *UpdateAPI) runSelfUpdate() {
 
 	u.setProgress("downloading", 10, 0, info.AssetSize, "Đang tải qwebui-armv7 từ GitHub...", "")
 	client := &http.Client{Timeout: 5 * time.Minute}
-	req, err := http.NewRequest(http.MethodGet, info.DownloadURL, nil)
-	if err != nil {
-		u.setProgress("error", 0, 0, 0, "", err.Error())
-		return
-	}
-	req.Header.Set("User-Agent", "Quectel-WebUI/"+appVersion)
+	var resp *http.Response
+	for attempt := 0; attempt < 3; attempt++ {
+		if attempt > 0 {
+			time.Sleep(2500 * time.Millisecond)
+		}
+		req, rerr := http.NewRequest(http.MethodGet, info.DownloadURL, nil)
+		if rerr != nil {
+			u.setProgress("error", 0, 0, 0, "", rerr.Error())
+			return
+		}
+		req.Header.Set("User-Agent", "Quectel-WebUI/"+appVersion)
+		req.Header.Set("Cache-Control", "no-cache")
 
-	resp, err := client.Do(req)
-	if err != nil {
-		u.setProgress("error", 0, 0, 0, "", "Tải file thất bại: "+err.Error())
-		return
+		resp, err = client.Do(req)
+		if err != nil {
+			if attempt == 2 {
+				u.setProgress("error", 0, 0, 0, "", "Tải file thất bại: "+err.Error())
+				return
+			}
+			continue
+		}
+		if resp.StatusCode == http.StatusOK {
+			break
+		}
+		code := resp.StatusCode
+		resp.Body.Close()
+		resp = nil
+		if attempt == 2 || (code != http.StatusNotFound && code < 500) {
+			u.setProgress("error", 0, 0, 0, "", fmt.Sprintf("Tải file thất bại (HTTP %d)", code))
+			return
+		}
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		u.setProgress("error", 0, 0, 0, "", fmt.Sprintf("Tải file thất bại (HTTP %d)", resp.StatusCode))
-		return
-	}
 
 	total := resp.ContentLength
 	if total <= 0 {
