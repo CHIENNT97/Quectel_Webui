@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Moon, Palette, Sun, X } from "lucide-react";
-import { ACCENT_PRESETS, useTheme } from "../lib/theme";
+import { ACCENT_PRESETS, BACKGROUND_PRESETS, useTheme } from "../lib/theme";
 import { useI18n } from "../lib/i18n";
 import { qualityColorClass, type SignalQuality } from "../lib/rf";
 
@@ -286,7 +286,7 @@ export function Modal({
 }
 
 export function ThemeControls({ compact = false }: { compact?: boolean }) {
-  const { mode, toggleMode, accent, setAccent } = useTheme();
+  const { mode, toggleMode, accent, setAccent, background, setBackground } = useTheme();
   const { lang, toggleLang, t } = useI18n();
   const [open, setOpen] = useState(false);
   const popRef = useRef<HTMLDivElement>(null);
@@ -337,12 +337,45 @@ export function ThemeControls({ compact = false }: { compact?: boolean }) {
 
         {open && (
           <div
-            className="qm-fade absolute right-0 mt-2 w-48 rounded-xl border border-[var(--border-strong)] p-2 z-50"
+            className="qm-fade absolute right-0 mt-2 w-56 rounded-xl border border-[var(--border-strong)] p-2 z-50 max-h-[80vh] overflow-y-auto"
             style={{
               background: "var(--bg-surface-strong)",
               boxShadow: "var(--shadow-popover)",
             }}
           >
+            <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              {t("theme.background")}
+            </div>
+            <div className="mt-1 space-y-0.5">
+              {BACKGROUND_PRESETS.map((b) => {
+                const active = b.id === background;
+                return (
+                  <button
+                    key={b.id}
+                    type="button"
+                    onClick={() => {
+                      setBackground(b.id);
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
+                      active
+                        ? "bg-[var(--accent-soft)] text-[var(--text-primary)] font-semibold"
+                        : "text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className="text-sm leading-none" aria-hidden="true">
+                        {b.icon}
+                      </span>
+                      {lang === "vi" ? b.labelVi : b.labelEn}
+                    </span>
+                    {active && <Check className="w-3.5 h-3.5 text-[var(--accent-bright)]" />}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="my-2 border-t border-[var(--border-subtle)]" />
+
             <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               {t("theme.accent")}
             </div>
@@ -355,7 +388,6 @@ export function ThemeControls({ compact = false }: { compact?: boolean }) {
                     type="button"
                     onClick={() => {
                       setAccent(p.id);
-                      setOpen(false);
                     }}
                     className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs cursor-pointer transition-colors ${
                       active

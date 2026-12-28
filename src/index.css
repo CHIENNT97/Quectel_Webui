@@ -301,12 +301,96 @@ body {
   animation: qm-5g-spin 68s linear infinite reverse;
 }
 
+@keyframes qm-bg-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(18px, 50vh, 0) rotate(180deg);
+  }
+  100% {
+    transform: translate3d(-12px, 112vh, 0) rotate(360deg);
+  }
+}
+
+@keyframes qm-bg-float-up {
+  0% {
+    transform: translate3d(0, 108vh, 0) scale(0.85);
+  }
+  50% {
+    transform: translate3d(-16px, 48vh, 0) scale(1.05);
+  }
+  100% {
+    transform: translate3d(14px, -12vh, 0) scale(0.9);
+  }
+}
+
+@keyframes qm-bg-sway {
+  0%, 100% {
+    transform: rotate(-3.5deg);
+  }
+  50% {
+    transform: rotate(3.5deg);
+  }
+}
+
+@keyframes qm-bg-twinkle {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes qm-bg-wave {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-24px, 6px, 0);
+  }
+}
+
+.qm-bg-fall {
+  position: absolute;
+  top: 0;
+  will-change: transform;
+  animation: qm-bg-fall 15s linear infinite;
+}
+
+.qm-bg-float-up {
+  position: absolute;
+  top: 0;
+  will-change: transform;
+  animation: qm-bg-float-up 16s linear infinite;
+}
+
+.qm-bg-sway {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: qm-bg-sway 5.5s ease-in-out infinite;
+}
+
+.qm-bg-twinkle {
+  animation: qm-bg-twinkle 2.8s ease-in-out infinite;
+}
+
+.qm-bg-wave {
+  animation: qm-bg-wave 8s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .qm-5g-flow,
   .qm-5g-flow-slow,
   .qm-5g-pulse,
   .qm-5g-spin-slow,
-  .qm-5g-spin-rev {
+  .qm-5g-spin-rev,
+  .qm-bg-fall,
+  .qm-bg-float-up,
+  .qm-bg-sway,
+  .qm-bg-twinkle,
+  .qm-bg-wave {
     animation: none;
   }
 }
