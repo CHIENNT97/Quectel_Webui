@@ -26,8 +26,13 @@ html.dark {
   --shadow-popover: 0 16px 40px -12px rgba(0, 0, 0, 0.75);
   --header-bg: rgba(7, 11, 20, 0.96);
   --sidebar-bg: rgba(10, 15, 28, 0.95);
-  --ambient-glow-1: rgba(6, 182, 212, 0.13);
-  --ambient-glow-2: rgba(59, 130, 246, 0.08);
+  --ambient-glow-1: rgba(6, 182, 212, 0.16);
+  --ambient-glow-2: rgba(59, 130, 246, 0.11);
+  --bg-grid-line: rgba(56, 189, 248, 0.055);
+  --bg-hex-opacity: 0.16;
+  --bg-wave-opacity: 0.34;
+  --bg-trace-opacity: 0.42;
+  --bg-watermark-opacity: 0.22;
 }
 
 html.light {
@@ -48,8 +53,13 @@ html.light {
   --shadow-popover: 0 16px 38px -12px rgba(15, 23, 42, 0.22);
   --header-bg: rgba(243, 246, 251, 0.96);
   --sidebar-bg: rgba(255, 255, 255, 0.96);
-  --ambient-glow-1: rgba(6, 182, 212, 0.1);
-  --ambient-glow-2: rgba(59, 130, 246, 0.06);
+  --ambient-glow-1: rgba(6, 182, 212, 0.11);
+  --ambient-glow-2: rgba(59, 130, 246, 0.07);
+  --bg-grid-line: rgba(14, 116, 144, 0.055);
+  --bg-hex-opacity: 0.12;
+  --bg-wave-opacity: 0.22;
+  --bg-trace-opacity: 0.26;
+  --bg-watermark-opacity: 0.14;
 }
 
 /* 5 Accent Presets */
@@ -163,10 +173,119 @@ body {
 }
 
 body {
+  background-color: var(--bg-canvas);
+}
+
+/* ============================================================================
+ * 5G High-Tech Background Layers (Hardware-Friendly, Zero Blur Pass)
+ * ============================================================================ */
+
+.qm-bg-5g-glow-1 {
+  position: absolute;
+  top: -14%;
+  left: -8%;
+  width: 58vw;
+  max-width: 780px;
+  height: 46vh;
+  max-height: 460px;
+  background: radial-gradient(ellipse at center, var(--ambient-glow-1) 0%, transparent 70%);
+}
+
+.qm-bg-5g-glow-2 {
+  position: absolute;
+  top: -10%;
+  right: -10%;
+  width: 54vw;
+  max-width: 740px;
+  height: 52vh;
+  max-height: 520px;
+  background: radial-gradient(ellipse at center, var(--ambient-glow-2) 0%, transparent 72%);
+}
+
+.qm-bg-5g-grid {
+  position: absolute;
+  inset: 0;
   background-image:
-    radial-gradient(640px 340px at 14% -8%, var(--ambient-glow-1), transparent 72%),
-    radial-gradient(560px 300px at 88% -6%, var(--ambient-glow-2), transparent 72%);
-  background-repeat: no-repeat;
+    linear-gradient(to right, var(--bg-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--bg-grid-line) 1px, transparent 1px);
+  background-size: 44px 44px;
+  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 35%, transparent 100%);
+}
+
+.qm-bg-5g-beam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--accent-soft) 22%,
+    var(--accent-bright) 50%,
+    var(--accent-soft) 78%,
+    transparent 100%
+  );
+  opacity: 0.65;
+}
+
+@keyframes qm-5g-dash {
+  to {
+    stroke-dashoffset: -360;
+  }
+}
+
+@keyframes qm-5g-pulse {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes qm-5g-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.qm-5g-flow {
+  animation: qm-5g-dash 7s linear infinite;
+}
+
+.qm-5g-flow-slow {
+  animation: qm-5g-dash 11s linear infinite;
+}
+
+.qm-5g-pulse {
+  animation: qm-5g-pulse 4.5s ease-in-out infinite;
+}
+
+.qm-5g-spin-slow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qm-5g-spin 42s linear infinite;
+}
+
+.qm-5g-spin-rev {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: qm-5g-spin 68s linear infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qm-5g-flow,
+  .qm-5g-flow-slow,
+  .qm-5g-pulse,
+  .qm-5g-spin-slow,
+  .qm-5g-spin-rev {
+    animation: none;
+  }
 }
 
 .font-mono-num {

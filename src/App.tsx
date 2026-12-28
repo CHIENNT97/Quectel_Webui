@@ -14,6 +14,7 @@ import { CellularPage } from "./pages/CellularPage";
 import { SmsPage } from "./pages/SmsPage";
 import { MorePage, type MoreTab } from "./pages/MorePage";
 import { BrandMark } from "./components/ui";
+import { TechBackground5G } from "./components/TechBackground5G";
 
 type TopTab = "dashboard" | "bands" | "cellular" | "sms" | "more";
 
@@ -117,7 +118,10 @@ export function App() {
           <RouterProvider>
             <AuthProvider>
               <ModemStatusProvider>
-                <RouteSwitch />
+                <TechBackground5G />
+                <div className="relative z-10">
+                  <RouteSwitch />
+                </div>
               </ModemStatusProvider>
             </AuthProvider>
           </RouterProvider>
