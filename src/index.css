@@ -12,8 +12,8 @@ html.dark {
   color-scheme: dark;
   --bg-canvas: #070b14;
   --bg-elevated: #0d1424;
-  --bg-surface: rgba(15, 23, 42, 0.78);
-  --bg-surface-strong: rgba(15, 23, 42, 0.94);
+  --bg-surface: rgba(13, 21, 38, 0.72);
+  --bg-surface-strong: rgba(13, 21, 38, 0.92);
   --bg-surface-hover: rgba(30, 41, 59, 0.78);
   --bg-subtle: rgba(148, 163, 184, 0.08);
   --bg-input: rgba(9, 14, 26, 0.88);
@@ -26,20 +26,21 @@ html.dark {
   --shadow-popover: 0 16px 40px -12px rgba(0, 0, 0, 0.75);
   --header-bg: rgba(7, 11, 20, 0.96);
   --sidebar-bg: rgba(10, 15, 28, 0.95);
-  --ambient-glow-1: rgba(6, 182, 212, 0.16);
-  --ambient-glow-2: rgba(59, 130, 246, 0.11);
-  --bg-grid-line: rgba(56, 189, 248, 0.055);
-  --bg-hex-opacity: 0.16;
-  --bg-wave-opacity: 0.34;
-  --bg-trace-opacity: 0.42;
-  --bg-watermark-opacity: 0.22;
+  --ambient-glow-1: rgba(6, 182, 212, 0.24);
+  --ambient-glow-2: rgba(59, 130, 246, 0.16);
+  --bg-grid-line: rgba(56, 189, 248, 0.11);
+  --bg-dot-color: rgba(56, 189, 248, 0.22);
+  --bg-hex-opacity: 0.32;
+  --bg-wave-opacity: 0.62;
+  --bg-trace-opacity: 0.72;
+  --bg-watermark-opacity: 0.38;
 }
 
 html.light {
   color-scheme: light;
   --bg-canvas: #f3f6fb;
   --bg-elevated: #ffffff;
-  --bg-surface: rgba(255, 255, 255, 0.92);
+  --bg-surface: rgba(255, 255, 255, 0.84);
   --bg-surface-strong: #ffffff;
   --bg-surface-hover: #f8fafc;
   --bg-subtle: rgba(15, 23, 42, 0.045);
@@ -53,13 +54,14 @@ html.light {
   --shadow-popover: 0 16px 38px -12px rgba(15, 23, 42, 0.22);
   --header-bg: rgba(243, 246, 251, 0.96);
   --sidebar-bg: rgba(255, 255, 255, 0.96);
-  --ambient-glow-1: rgba(6, 182, 212, 0.11);
-  --ambient-glow-2: rgba(59, 130, 246, 0.07);
-  --bg-grid-line: rgba(14, 116, 144, 0.055);
-  --bg-hex-opacity: 0.12;
-  --bg-wave-opacity: 0.22;
-  --bg-trace-opacity: 0.26;
-  --bg-watermark-opacity: 0.14;
+  --ambient-glow-1: rgba(6, 182, 212, 0.18);
+  --ambient-glow-2: rgba(59, 130, 246, 0.12);
+  --bg-grid-line: rgba(8, 145, 178, 0.10);
+  --bg-dot-color: rgba(8, 145, 178, 0.22);
+  --bg-hex-opacity: 0.24;
+  --bg-wave-opacity: 0.44;
+  --bg-trace-opacity: 0.52;
+  --bg-watermark-opacity: 0.24;
 }
 
 /* 5 Accent Presets */
@@ -182,24 +184,36 @@ body {
 
 .qm-bg-5g-glow-1 {
   position: absolute;
-  top: -14%;
-  left: -8%;
-  width: 58vw;
-  max-width: 780px;
-  height: 46vh;
-  max-height: 460px;
+  top: -16%;
+  left: -10%;
+  width: 64vw;
+  max-width: 860px;
+  height: 52vh;
+  max-height: 520px;
   background: radial-gradient(ellipse at center, var(--ambient-glow-1) 0%, transparent 70%);
 }
 
 .qm-bg-5g-glow-2 {
   position: absolute;
-  top: -10%;
-  right: -10%;
-  width: 54vw;
-  max-width: 740px;
-  height: 52vh;
-  max-height: 520px;
+  top: -12%;
+  right: -12%;
+  width: 60vw;
+  max-width: 820px;
+  height: 56vh;
+  max-height: 560px;
   background: radial-gradient(ellipse at center, var(--ambient-glow-2) 0%, transparent 72%);
+}
+
+.qm-bg-5g-glow-3 {
+  position: absolute;
+  bottom: -18%;
+  left: -8%;
+  width: 52vw;
+  max-width: 680px;
+  height: 46vh;
+  max-height: 460px;
+  background: radial-gradient(ellipse at center, var(--ambient-glow-1) 0%, transparent 72%);
+  opacity: 0.75;
 }
 
 .qm-bg-5g-grid {
@@ -208,9 +222,18 @@ body {
   background-image:
     linear-gradient(to right, var(--bg-grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--bg-grid-line) 1px, transparent 1px);
-  background-size: 44px 44px;
-  -webkit-mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 35%, transparent 100%);
-  mask-image: radial-gradient(ellipse 85% 75% at 50% 25%, #000 35%, transparent 100%);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 92% 88% at 50% 35%, #000 45%, transparent 100%);
+  mask-image: radial-gradient(ellipse 92% 88% at 50% 35%, #000 45%, transparent 100%);
+}
+
+.qm-bg-5g-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(circle, var(--bg-dot-color) 1.2px, transparent 1.2px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 90% 85% at 50% 35%, #000 40%, transparent 100%);
+  mask-image: radial-gradient(ellipse 90% 85% at 50% 35%, #000 40%, transparent 100%);
 }
 
 .qm-bg-5g-beam {
@@ -218,16 +241,16 @@ body {
   top: 0;
   left: 0;
   right: 0;
-  height: 1px;
+  height: 2px;
   background: linear-gradient(
     90deg,
     transparent 0%,
-    var(--accent-soft) 22%,
+    var(--accent-soft) 18%,
     var(--accent-bright) 50%,
-    var(--accent-soft) 78%,
+    var(--accent-soft) 82%,
     transparent 100%
   );
-  opacity: 0.65;
+  opacity: 0.85;
 }
 
 @keyframes qm-5g-dash {

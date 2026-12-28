@@ -25,7 +25,7 @@ import (
 	"time"
 )
 
-var appVersion = "2.0.1-standalone"
+var appVersion = "2.0.2-standalone"
 
 func writeJSON(w http.ResponseWriter, v any) {
 	writeJSONStatus(w, http.StatusOK, v)
