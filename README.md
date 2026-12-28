@@ -14,7 +14,7 @@
 ## Hình ảnh giao diện
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="Tổng quan 5G" width="100%" />
+  <img src="docs/screenshots/dashboard.png" alt="Tổng quan 5G — Nền công nghệ 5G" width="100%" />
 </p>
 
 | Trạng thái nhanh (chưa đăng nhập) | Thiết lập mật khẩu lần đầu |
@@ -22,8 +22,18 @@
 | <img src="docs/screenshots/overview.png" alt="Trạng thái nhanh" /> | <img src="docs/screenshots/setup.png" alt="Thiết lập mật khẩu" /> |
 
 <p align="center">
-  <img src="docs/screenshots/network.png" alt="IP Web, Mạng và DNS" width="100%" />
+  <img src="docs/screenshots/network.png" alt="IP Web, Mạng, TTL toàn cổng và DNS" width="100%" />
 </p>
+
+### Bộ sưu tập Hình nền & Tùy chỉnh độ đậm UI
+
+| Tết Nguyên Đán *(kèm menu chọn nền & độ đậm UI)* | Giáng Sinh |
+|:---:|:---:|
+| <img src="docs/screenshots/theme-tet.png" alt="Nền Tết Nguyên Đán" /> | <img src="docs/screenshots/theme-christmas.png" alt="Nền Giáng Sinh" /> |
+
+| Cờ Việt Nam | Lễ Tình Yêu |
+|:---:|:---:|
+| <img src="docs/screenshots/theme-vn.png" alt="Nền Cờ Việt Nam" /> | <img src="docs/screenshots/theme-valentine.png" alt="Nền Lễ Tình Yêu" /> |
 
 ---
 
@@ -40,14 +50,14 @@
 ## Tính năng đầy đủ
 
 - **Thiết lập mật khẩu lần đầu ngay trên Web:** Cài xong mở trình duyệt đặt mật khẩu quản trị ngay, có nút đổi mật khẩu Web & SSH và lệnh đặt lại mật khẩu qua ADB nếu quên.
-- **Song ngữ Tiếng Việt (mặc định) / English** + **OLED Dark / Crisp Light** + **5 màu chủ đạo**.
+- **Song ngữ Tiếng Việt (mặc định) / English** + **6 hình nền tùy chọn** *(Công nghệ 5G, Tết Nguyên Đán, Giáng Sinh, Cờ Việt Nam, Lễ Tình Yêu, Tối giản)* + **chỉnh độ đậm/mờ nền UI (25%–100%)** + **OLED Dark / Crisp Light** + **5 màu chủ đạo**.
 - **Tổng quan trực quan:** Nhà mạng, 5G NSA/SA / 4G LTE, 5 vạch sóng, 4 thẻ KPI (Sóng, Ping, Nhiệt độ/CPU/RAM, Lưu lượng), chi tiết trạm 4G LTE & 5G NR (RSRP/RSRQ/SINR, PCI, EARFCN, 4 ăng-ten), Cộng gộp sóng mang (CA), Sparkline Ping, Lịch sử sóng, Sự kiện mạng & WAN IP/APN/DNS.
 - **Khóa Band & Khóa Trạm:** Khóa 4G LTE / 5G NSA / 5G SA + Band Failover; Khóa trạm LTE (tối đa 3 cell) & 5G SA + giữ khóa sau khi khởi động lại + Tower Failover.
 - **Quét Trạm phát:** Quét toàn dải (`AT+QSCAN`) & quét trạm lân cận nhanh (`AT+QENG`), hỗ trợ khóa trạm 1 chạm.
 - **Di động & SIM:** Chế độ mạng, 5G NSA/SA, khe SIM 1/2, CFUN/Chế độ máy bay, Roaming, quản lý APN, đọc/ghi IMEI, Kết nối lại sóng & Reboot.
 - **Tin nhắn SMS:** Đọc/gửi SMS Tiếng Việt có dấu (UCS2 Unicode) & ASCII, xem theo hội thoại, tìm kiếm, xóa tin/hội thoại/tất cả, theo dõi bộ nhớ SIM/Modem.
-- **IP Web, Mạng & DNS:** Đổi **IP LAN vào Web + Subnet** (`/etc/data/mobileap_cfg.xml`), đổi **Cổng HTTP/HTTPS** tức thì, trạng thái & giới hạn tốc độ Ethernet (`ethtool`), danh sách thiết bị LAN, TTL/HL (`iptables`/`ip6tables`), MTU, Custom DNS (`dnsmasq` — Cloudflare / Google / Quad9 / AdGuard).
-- **Công cụ & Hệ thống:** Đo tốc độ tích hợp sẵn (Cloudflare Speedtest — không cần cài Ookla), AT Terminal trực tiếp, Nhật ký hệ thống, Đổi mật khẩu Web & SSH, Thông tin thiết bị.
+- **IP Web, Mạng & DNS:** Đổi **IP LAN vào Web + Subnet** (`/etc/data/mobileap_cfg.xml`), đổi **Cổng HTTP/HTTPS** tức thì, trạng thái & giới hạn tốc độ Ethernet (`ethtool`), danh sách thiết bị LAN, **TTL/HL trên toàn bộ cổng mạng** (`iptables`/`ip6tables` tự động giữ rule), MTU, Custom DNS (`dnsmasq` — Cloudflare / Google / Quad9 / AdGuard).
+- **Công cụ, Cập nhật OTA & Hệ thống:** Cập nhật trực tiếp trên WebUI từ GitHub Releases (tự xác thực SHA-256 & phá cache CDN), đo tốc độ tích hợp sẵn (Cloudflare Speedtest — không cần cài Ookla), AT Terminal trực tiếp, Nhật ký hệ thống, Đổi mật khẩu Web & SSH, Thông tin thiết bị.
 
 ---
 
